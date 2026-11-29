@@ -2,3 +2,4 @@ build/*
 !build/m
 !build/install
 *.o
+!build/m.bat

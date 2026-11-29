@@ -36,9 +36,23 @@ if you run it as root). `./install --system` puts it in `/usr/local/bin` for eve
 
 The same thing as `./m` by hand: `cmake -B build && cmake --build build`. `-DVTMUX_TESTS=OFF` skips building the tests.
 
+**Windows** (10 version 1809 or later, best run in Windows Terminal): Visual Studio 2019 or later with "Desktop development with C++",
+which brings CMake and Ninja too, and `git`. From a normal prompt:
+
+    git clone --recursive --shallow-submodules --depth 1 https://github.com/briefnotion/vtmux.git
+    cd vtmux\build
+    m.bat
+    vtmux.exe
+
+`m.bat` finds Visual Studio itself; `m.bat test` and `m.bat clean` work as on Linux. Each console is a Windows pseudo console (ConPTY), and
+with no command it runs `%SHELL%` if that names a program it can find (`set SHELL=bash`, say), else PowerShell (`pwsh` if it is installed,
+else Windows PowerShell), else `%ComSpec%` (cmd). Closing a console ends everything that runs on it (it is a Windows job). Two things differ from Linux,
+because a pseudo console is a terminal of its own in between: Sixel and ReGIS pictures drawn by a program inside a console do not come
+through it, and programs are not told the size of the terminal in pixels. vtmux's own screen, fades and slides are the same.
+
     vtmux [--transition slide|dip|dissolve|crossfade] [--transition-ms N] [--no-color] [--no-images] [--fps N] [-- command args ...]
 
-With no command the first console runs your shell (`$SHELL`). Programs inside run with `TERM=xterm-256color`.
+With no command the first console runs your shell (`$SHELL`; on Windows, PowerShell). Programs inside run with `TERM=xterm-256color`.
 
 ## Keys
 
@@ -163,6 +177,11 @@ whatever happens to the cells; the painter gives the pieces to vtscreen as pixel
   flags and the address and undefined behaviour sanitizers, and runs them: the parser, the emulator, the key parser, the painter, the
   fades, the sessions (real programs on real pseudo-terminals), and the app (the modes, commands and fades, driven by bytes and a made-up
   clock). `ctest --test-dir build` runs the same tests from the CMake build.
+- On Windows `build\m.bat test` builds and runs them with Visual C++ (warnings as errors). The session tests there are
+  `tests/session_win_tests.cpp`: cmd and ping on real pseudo consoles (output, exit codes, keys, Ctrl-C, resizing, the environment,
+  quoting, hanging up a whole process tree, heavy output). The app tests run sh and its tools, so they need a Unix toolset on the PATH
+  (Git for Windows' `usr\bin`), and say they are skipped without one; the tests of pictures and of what the real terminal can do are left
+  out there, as a pseudo console does not pass them on. The scripts in `tests/e2e` and `tests/conformance` are Linux only.
 - `tests/e2e/run.sh` runs the real `vtmux` in a pseudo-terminal with real programs inside (`less`, `vi`, `top`, `htop`, Ctrl-C and
   Ctrl-Z, resizing, the mode mirroring, rapid switching, heavy output, idle CPU) and reads the screen back with a terminal emulator.
 - The pictures have their own tests. `tests/pictures_tests.cpp` feeds random streams into one emulator that holds pictures and another that holds letters in

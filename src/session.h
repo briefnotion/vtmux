@@ -1,6 +1,7 @@
 // Session: one console. A program (the shell, or a command) running on a pseudo-terminal, and the Emulator that keeps the screen
 // its output makes. A reader thread feeds the emulator as the program writes; the UI thread writes the keys, resizes, and publishes
 // what changed into a Picture. Everything the two threads share is behind one lock, held only for a feed or for a publish.
+// On Windows the pseudo-terminal is a pseudo console (ConPTY, Windows 10 1809 or later); see session_win.inc.
 #pragma once
 
 #include <sys/types.h>
@@ -16,6 +17,14 @@
 #include "vtscreen/vtscreen.h"
 
 namespace vtmux {
+
+#if defined(_WIN32) && !defined(__MINGW32__)
+using pid_t = int;                               // Visual C++ has no pid_t: a Windows process id
+#endif
+
+// The program a console runs when it is given none: $SHELL (or /bin/sh) on Unix; on Windows $SHELL if it names a program that can be
+// found (on the PATH, say: bash, pwsh), else PowerShell (pwsh, else Windows PowerShell), else %ComSpec% (cmd.exe).
+std::string default_shell();
 
 // The input modes of the program in a session, which the real terminal must be put in so that it sends keys the way the program
 // expects (see DESIGN.md: Input).
@@ -74,7 +83,8 @@ public:
 
     // ---- the program's end
     bool exited() const { return exited_.load(); }
-    int exit_status() const { return exit_status_.load(); }     // as waitpid gives it (see WIFEXITED), once exited() is true
+    // Once exited() is true: as waitpid gives it (see WIFEXITED) on Unix, the process's exit code on Windows.
+    int exit_status() const { return exit_status_.load(); }
     pid_t pid() const { return pid_; }
 
     // ---- for tests
@@ -91,8 +101,24 @@ private:
     int rows_, cols_;
     std::vector<std::string> command_;
     pid_t pid_ = -1;
+#ifdef _WIN32
+    void close_console();
+    void end_programs();
+    bool has_terminal() const { return in_write_ != nullptr; }
+    void* job_ = nullptr;                        // the program and all it starts (a job object): ended together
+    std::atomic<bool> reader_done_{false};
+    void* console_ = nullptr;                    // the pseudo console (HPCON), guarded by console_mutex_
+    std::mutex console_mutex_;
+    void* process_ = nullptr;                    // the program (a process handle)
+    void* in_write_ = nullptr;                   // our end of the pipe the console reads the keys from
+    void* out_read_ = nullptr;                   // our end of the pipe the console writes the screen to
+    void* stop_event_ = nullptr;                 // wakes the waiter thread when it is to stop
+    std::thread waiter_;                         // waits for the program to end, then closes the console
+#else
+    bool has_terminal() const { return master_ >= 0; }
     int master_ = -1;
     int wake_[2] = {-1, -1};                     // a pipe to wake the reader thread when it is to stop
+#endif
     std::thread thread_;
     std::atomic<bool> stopping_{false};
     std::atomic<bool> exited_{false};

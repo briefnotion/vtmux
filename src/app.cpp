@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 
 namespace vtmux {
@@ -51,8 +52,15 @@ std::vector<std::string> split_words(const std::string& line) {
 constexpr double TWO_STEP_FACTOR = 1.5;
 
 std::string base_name(const std::string& path) {
+#ifdef _WIN32
+    const size_t slash = path.find_last_of("/\\");
+    std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    if (name.size() > 4 && _stricmp(name.c_str() + name.size() - 4, ".exe") == 0) name.resize(name.size() - 4);
+    return name;
+#else
     const size_t slash = path.rfind('/');
     return slash == std::string::npos ? path : path.substr(slash + 1);
+#endif
 }
 
 }  // namespace
@@ -97,10 +105,7 @@ bool App::new_window(const std::vector<std::string>& command, const std::string&
     if (!w.session->start(error)) return false;
     if (!name.empty()) w.name = name;
     else if (!command.empty()) w.name = base_name(command[0]);
-    else {
-        const char* shell = std::getenv("SHELL");
-        w.name = base_name(shell && *shell ? shell : "sh");
-    }
+    else w.name = base_name(default_shell());
     w.session->name = w.name;
     make_pictures(w);
     if (windows_.empty()) {

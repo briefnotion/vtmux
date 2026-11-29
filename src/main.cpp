@@ -4,9 +4,16 @@
 //
 // With no command the first console runs your shell. Ctrl-B starts command mode (the bar changes colour): the arrow keys switch
 // consoles, a colon starts a command (new, close, goto, rename, list, set, quit, help), Esc goes back.
+#ifdef _WIN32
+#include <io.h>
+#define isatty _isatty
+#define STDIN_FILENO 0
+#define STDOUT_FILENO 1
+#else
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
+#endif
 
 #include <chrono>
 #include <cstdio>
@@ -17,7 +24,10 @@
 #include "vtscreen/vtscreen.h"
 
 // vtpen's probe asks the real terminal what it can do (Sixel, the size of a cell). Without its headers vtmux works as it always did.
-#if !defined(VTMUX_NO_PROBE) && __has_include("vtpen_probe_posix.h")
+#if !defined(VTMUX_NO_PROBE) && defined(_WIN32) && __has_include("vtpen_probe_win.h")
+#include "vtpen_probe_win.h"
+#define VTMUX_CAN_PROBE 1
+#elif !defined(VTMUX_NO_PROBE) && !defined(_WIN32) && __has_include("vtpen_probe_posix.h")
 #include "vtpen_probe_posix.h"
 #define VTMUX_CAN_PROBE 1
 #endif
@@ -58,23 +68,20 @@ private:
     bool known_ = false;
 };
 
-// Raw keys: no signals (Ctrl-C and Ctrl-Z are for the program in the console), no flow control, no translation of Enter.
-void make_keyboard_raw() {
-    termios t;
-    if (tcgetattr(STDIN_FILENO, &t) != 0) return;
-    t.c_lflag &= ~(tcflag_t)(ISIG | IEXTEN | ICANON | ECHO);
-    t.c_iflag &= ~(tcflag_t)(IXON | ICRNL | INLCR | IGNCR | BRKINT | ISTRIP | INPCK);
-    t.c_cc[VMIN] = 0;
-    t.c_cc[VTIME] = 0;
-    tcsetattr(STDIN_FILENO, TCSANOW, &t);
-}
-
 bool terminal_size(int& cols, int& rows) {
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) return false;
+    cols = info.srWindow.Right - info.srWindow.Left + 1;
+    rows = info.srWindow.Bottom - info.srWindow.Top + 1;
+    return cols > 0 && rows > 0;
+#else
     winsize ws{};
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || ws.ws_col == 0) return false;
     cols = ws.ws_col;
     rows = ws.ws_row;
     return true;
+#endif
 }
 
 constexpr int MIN_COLS = 20, MIN_ROWS = 4;
@@ -117,9 +124,9 @@ int run(int argc, char** argv, std::string& message) {
 #endif
 
     vtscreen::Display display;
-    display.open(screen, cols, rows);
     display.quit_on_q = false;
-    make_keyboard_raw();
+    display.raw_input = true;                              // every byte, to pass on: Ctrl-C and Ctrl-Z are for the program in the console
+    display.open(screen, cols, rows);
     TerminalModes terminal_modes;
     std::string title_sent;
 

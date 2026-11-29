@@ -8,6 +8,10 @@
 #include "check.h"
 #include "../src/app.h"
 
+#ifdef _WIN32
+#include <cstdlib>
+#endif
+
 using namespace vtmux;
 
 namespace {
@@ -79,6 +83,17 @@ std::string bar(App& app, int row) { return row_text(app.frame(g_now), row); }  
 
 int main() {
     std::string error;
+
+#ifdef _WIN32
+    // The consoles run sh and its tools (printf, tr, sleep, stty ...), also those opened without a command: on Windows that needs a
+    // Unix toolset on the PATH, such as Git for Windows' usr\bin.
+    _putenv_s("SHELL", "sh");
+    const std::string shell = default_shell();
+    if (shell.size() < 6 || _stricmp(shell.c_str() + shell.size() - 6, "sh.exe") != 0) {
+        std::printf("app_tests: skipped, sh is not on the PATH (add Git for Windows' usr\\bin, for example)\n");
+        return 0;
+    }
+#endif
 
     // ---- the slide (the default): the consoles are side by side in a row and the view slides along it
     {
@@ -248,6 +263,7 @@ int main() {
         CHECK(app.fps() > 59 && app.fps() < 61);
     }
 
+#ifndef _WIN32         // (on Windows a program's Sixel pictures do not come through its pseudo console)
     // ---- pictures made of pixels: they go along through the help card and the transitions
     {
         // a console that draws a Sixel picture of 90 x 25 cells (900 x 500 pixels) from the top left
@@ -347,6 +363,7 @@ int main() {
             CHECK(app.frame(g_now).images.size() == 1 && app.frame(g_now).images[0].row == 0 && app.frame(g_now).images[0].col == 0);
         }
     }
+#endif
 
     // ---- the help card: over the middle of the console, which goes on running; Enter, Space, Esc or q closes it; arrows scroll it
     {
@@ -716,6 +733,9 @@ int main() {
         app.run_command("new b", g_now);
         pump(app, [&] { return !app.transitioning(); });
         app.resize(14, 33);
+#ifdef _WIN32
+        pump(app, [] { return false; }, 500);         // (a pseudo console takes the new size a moment later; a pty at once)
+#endif
         type(app, "stty size\n");
         CHECK(pump(app, [&] { return shows(app, "13 33"); }));
         const vtscreen::Picture& p = app.frame(g_now);
@@ -749,6 +769,7 @@ int main() {
         CHECK(pump(app, [&] { return app.input_modes().application_cursor_keys && app.input_modes().bracketed_paste; }));
     }
 
+#ifndef _WIN32         // (on Windows the pseudo console answers these questions itself: they do not reach vtmux)
     // ---- what the real terminal can do is told to every console (here: a cell of 9 x 18 pixels, and Sixel)
     {
         AppOptions o;
@@ -771,6 +792,7 @@ int main() {
         CHECK(app.start(error));
         CHECK(pump(app, [&] { return screen_text(app.frame(g_now)).find("@[?1;2c@[8;9;60t") != std::string::npos; }));
     }
+#endif
 
     if (failures == 0) std::printf("all app tests passed\n");
     return failures == 0 ? 0 : 1;
