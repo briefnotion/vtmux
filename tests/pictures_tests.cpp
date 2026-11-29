@@ -765,6 +765,19 @@ int main() {
             e.feed(regis("P[0,0]V[]", "0"));
             CHECK(pixel(e, 0, 0).a == 255);
         }
+        // the colour map is kept between strings, even ones that start over (a program sets it once and starts every string with 1p); a full reset puts it back
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis("S(M1(AH120L100S0))W(I1)P[0,5]V[9,5]"));
+            CHECK(pixel(e, 5, 5).r > 250 && pixel(e, 5, 5).g > 250);                                // white
+            e.feed(regis("W(I1)P[0,25]V[9,25]"));                                                    // no map this time
+            CHECK(pixel(e, 5, 25).r > 250 && pixel(e, 5, 25).g > 250 && pixel(e, 5, 25).b > 250);
+            e.feed(regis("W(I1)P[0,45]V[9,45]", "0"));
+            CHECK(pixel(e, 5, 45).r > 250 && pixel(e, 5, 45).g > 250);
+            e.feed("\x1b" "c");                                                                      // a reset: the map is the terminal's own again
+            e.feed(regis("W(I1)P[0,5]V[9,5]"));
+            CHECK(pixel(e, 5, 5).b > 150 && pixel(e, 5, 5).r < 100);                                // blue
+        }
         // off the screen, huge, broken: nothing happens (and nothing is slow)
         {
             Emulator e = make(8, 20);

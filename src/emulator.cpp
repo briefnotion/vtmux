@@ -765,7 +765,7 @@ void Emulator::full_reset() {
     pictures_.clear_screen(0);
     pictures_.clear_screen(1);
     sixel_display_mode_ = false; sixel_cursor_right_ = false;
-    if (regis_.peek()) regis_.peek()->state.reset();
+    if (regis_.peek()) regis_.peek()->state.reset_all();
     auto_wrap_ = true; newline_mode_ = false; bracketed_paste_ = false; focus_reporting_ = false; reverse_video_ = false;
     reverse_wrap_ = false; mouse_tracking_ = 0; mouse_sgr_ = false;
     allow_deccolm_ = false;
