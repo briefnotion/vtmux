@@ -48,7 +48,8 @@ which brings CMake and Ninja too, and `git`. From a normal prompt:
 with no command it runs `%SHELL%` if that names a program it can find (`set SHELL=bash`, say), else PowerShell (`pwsh` if it is installed,
 else Windows PowerShell), else `%ComSpec%` (cmd). Closing a console ends everything that runs on it (it is a Windows job). Two things differ from Linux,
 because a pseudo console is a terminal of its own in between: Sixel and ReGIS pictures drawn by a program inside a console do not come
-through it, and programs are not told the size of the terminal in pixels. vtmux's own screen, fades and slides are the same.
+through it (so vtmux tells programs inside it that there is no Sixel or ReGIS, and they draw letters; this includes a Linux program run
+over ssh from a vtmux console), and programs are not told the size of the terminal in pixels. vtmux's own screen, fades and slides are the same.
 
     vtmux [--transition slide|dip|dissolve|crossfade] [--transition-ms N] [--no-color] [--no-images] [--fps N] [-- command args ...]
 
