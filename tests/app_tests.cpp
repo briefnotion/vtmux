@@ -733,18 +733,27 @@ int main() {
         app.run_command("new b", g_now);
         pump(app, [&] { return !app.transitioning(); });
         app.resize(14, 33);
+        // ask the shell for its size, and wait for the answer; a pty takes the new size at once, a pseudo console a moment later (and
+        // a little later still for a console in the background), so on Windows it is asked again until the answer is the new size
+        auto asked_size_is_new = [&] {
 #ifdef _WIN32
-        pump(app, [] { return false; }, 500);         // (a pseudo console takes the new size a moment later; a pty at once)
+            for (int attempt = 0; attempt < 5; attempt++) {
+                type(app, "stty size\n");
+                if (pump(app, [&] { return shows(app, "13 33"); }, 1500)) return true;
+            }
+            return false;
+#else
+            type(app, "stty size\n");
+            return pump(app, [&] { return shows(app, "13 33"); });
 #endif
-        type(app, "stty size\n");
-        CHECK(pump(app, [&] { return shows(app, "13 33"); }));
+        };
+        CHECK(asked_size_is_new());
         const vtscreen::Picture& p = app.frame(g_now);
         CHECK(p.rows == 14 && p.cols == 33);
         CHECK(!app.transitioning());
         app.run_command("goto 1", g_now);
         pump(app, [&] { return !app.transitioning(); });
-        type(app, "stty size\n");
-        CHECK(pump(app, [&] { return shows(app, "13 33"); }));
+        CHECK(asked_size_is_new());
     }
 
     // ---- the bar fits any width and never writes outside the picture

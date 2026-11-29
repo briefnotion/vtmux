@@ -4,10 +4,14 @@
 // turns what it shows into escape codes on a pipe, which the reader thread feeds to the emulator as on Unix; keys go the other
 // way on a second pipe. Two differences matter here:
 //   - The console is a terminal of its own in between: it draws what the program wrote and sends that, so the bytes are not
-//     exactly the program's (the screen is the same). Sixel and ReGIS pictures from the program do not come through it.
+//     exactly the program's (the screen is the same). The system's pseudo console drops Sixel and ReGIS pictures; Windows
+//     Terminal's (OpenConsole.exe, used when it can be found: see find_open_console) passes them on.
 //   - The pipe does not end when the program does (the console is still there), so a waiter thread waits for the program and
 //     then closes the console, which ends the pipe once the last of the screen has been read.
 // The program is not told the size of the terminal in pixels: a pseudo console only knows cells.
+
+#include <winternl.h>
+#include <tlhelp32.h>
 
 #include <cwchar>
 #include <cwctype>
@@ -106,7 +110,185 @@ COORD console_size(int rows, int cols) {
     return c;
 }
 
+// ---- Windows Terminal's pseudo console (OpenConsole.exe)
+//
+// The pseudo console built into Windows drops the Sixel a program writes and answers the terminal's questions itself. Windows Terminal
+// ships a newer one, OpenConsole.exe, which passes both on: with it, programs in a console can draw pictures. It is started here the way
+// Windows Terminal's own conpty.dll starts it (github.com/microsoft/terminal, src/winconpty, MIT licence): headless, given a console
+// server handle and a pipe for signals, and the pipes for the screen and the keys as its standard handles. What it returns is the same
+// three handles the system's HPCON points to, so CreateProcess takes it as a pseudo console.
+
+struct OwnConsole {                              // the layout of what an HPCON points to
+    HANDLE signal = nullptr;                     // our end of the signal pipe (resize; closing it ends the console)
+    HANDLE reference = nullptr;                  // a reference to the console server, which CreateProcess attaches the program to
+    HANDLE process = nullptr;                    // OpenConsole itself
+};
+
+typedef LONG(NTAPI* NtOpenFileFn)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK, ULONG, ULONG);
+
+HANDLE open_console_driver(const wchar_t* name, ACCESS_MASK access, HANDLE parent, bool inherit, ULONG options) {
+    static const NtOpenFileFn nt_open_file = (NtOpenFileFn)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtOpenFile");
+    if (!nt_open_file) return nullptr;
+    UNICODE_STRING path;
+    path.Buffer = const_cast<PWSTR>(name);
+    path.Length = (USHORT)(std::wcslen(name) * sizeof(wchar_t));
+    path.MaximumLength = (USHORT)(path.Length + sizeof(wchar_t));
+    OBJECT_ATTRIBUTES attrs;
+    InitializeObjectAttributes(&attrs, &path, OBJ_CASE_INSENSITIVE | (inherit ? OBJ_INHERIT : 0), parent, nullptr);
+    IO_STATUS_BLOCK io{};
+    HANDLE h = nullptr;
+    if (nt_open_file(&h, access, &attrs, &io, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, options) < 0) return nullptr;
+    return h;
+}
+
+// OpenConsole.exe to use, or empty for the system's pseudo console: %VTMUX_OPENCONSOLE% (a path; "system" or "0" for the system's),
+// else one next to vtmux.exe, else (a copy of) the one beside the Windows Terminal that vtmux runs in. Found once.
+std::wstring find_open_console() {
+    static const std::wstring found = [] {
+        auto is_file = [](const std::wstring& p) {
+            const DWORD a = GetFileAttributesW(p.c_str());
+            return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+        };
+        auto dir_of = [](const std::wstring& p) { const size_t s = p.find_last_of(L"\\/"); return s == std::wstring::npos ? std::wstring() : p.substr(0, s + 1); };
+        wchar_t buf[MAX_PATH];
+        const DWORD n = GetEnvironmentVariableW(L"VTMUX_OPENCONSOLE", buf, MAX_PATH);
+        if (n > 0 && n < MAX_PATH) {
+            const std::wstring v(buf, n);
+            if (v == L"system" || v == L"0") return std::wstring();
+            return is_file(v) ? v : std::wstring();
+        }
+        if (GetModuleFileNameW(nullptr, buf, MAX_PATH)) {
+            const std::wstring mine = dir_of(buf) + L"OpenConsole.exe";
+            if (is_file(mine)) return mine;
+        }
+        // up the chain of parents, looking for Windows Terminal
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap == INVALID_HANDLE_VALUE) return std::wstring();
+        std::vector<std::pair<DWORD, DWORD>> parents;           // (process, parent)
+        PROCESSENTRY32W e{};
+        e.dwSize = sizeof e;
+        for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e)) parents.push_back({e.th32ProcessID, e.th32ParentProcessID});
+        CloseHandle(snap);
+        DWORD pid = GetCurrentProcessId();
+        for (int depth = 0; depth < 16; depth++) {
+            DWORD parent = 0;
+            for (const auto& p : parents) if (p.first == pid) { parent = p.second; break; }
+            if (!parent || parent == pid) break;
+            pid = parent;
+            HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+            if (!h) continue;
+            DWORD size = MAX_PATH;
+            const BOOL got = QueryFullProcessImageNameW(h, 0, buf, &size);
+            CloseHandle(h);
+            if (!got) continue;
+            const std::wstring image(buf, size);
+            const std::wstring name = image.substr(dir_of(image).size());
+            if (_wcsicmp(name.c_str(), L"WindowsTerminal.exe") == 0) {
+                // A program outside the Windows Terminal package may read OpenConsole.exe but not start it where it is (WindowsApps):
+                // it is copied once to %LOCALAPPDATA%\vtmux\openconsole\<Windows Terminal's folder>\, so a new version gets its own.
+                const std::wstring theirs = dir_of(image) + L"OpenConsole.exe";
+                if (!is_file(theirs)) return std::wstring();
+                std::wstring folder = dir_of(image);
+                folder.pop_back();
+                const std::wstring version = folder.substr(dir_of(folder).size());
+                const DWORD m = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
+                if (m == 0 || m >= MAX_PATH) return std::wstring();
+                std::wstring dir = std::wstring(buf, m) + L"\\vtmux";
+                CreateDirectoryW(dir.c_str(), nullptr);
+                dir += L"\\openconsole";
+                CreateDirectoryW(dir.c_str(), nullptr);
+                dir += L"\\" + version;
+                CreateDirectoryW(dir.c_str(), nullptr);
+                const std::wstring copy = dir + L"\\OpenConsole.exe";
+                if (is_file(copy)) return copy;
+                const std::wstring part = copy + L"." + std::to_wstring(GetCurrentProcessId()) + L".part";     // (another vtmux may copy too)
+                if (!CopyFileW(theirs.c_str(), part.c_str(), FALSE)) return std::wstring();
+                if (!MoveFileExW(part.c_str(), copy.c_str(), 0)) DeleteFileW(part.c_str());
+                return is_file(copy) ? copy : std::wstring();
+            }
+        }
+        return std::wstring();
+    }();
+    return found;
+}
+
+void close_own_console(OwnConsole* c) {
+    if (!c) return;
+    if (c->reference) CloseHandle(c->reference);
+    if (c->signal) CloseHandle(c->signal);                      // OpenConsole ends when its signal pipe does
+    if (c->process) {
+        if (WaitForSingleObject(c->process, 2000) != WAIT_OBJECT_0) TerminateProcess(c->process, 1);
+        CloseHandle(c->process);
+    }
+    delete c;
+}
+
+// Start OpenConsole headless on the two pipe ends. Null if it cannot be started (the caller then uses the system's pseudo console).
+OwnConsole* create_own_console(const std::wstring& exe, COORD size, HANDLE in, HANDLE out) {
+    HANDLE server = open_console_driver(L"\\Device\\ConDrv\\Server", GENERIC_ALL, nullptr, true, 0);
+    if (!server) return nullptr;
+    SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
+    HANDLE signal_theirs = nullptr, signal_ours = nullptr;
+    if (!CreatePipe(&signal_theirs, &signal_ours, &inherit, 0)) { CloseHandle(server); return nullptr; }
+    SetHandleInformation(signal_ours, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(in, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+    SetHandleInformation(out, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+
+    wchar_t args[160];
+    swprintf(args, 160, L" --headless --width %hu --height %hu --signal 0x%x --server 0x%x", (unsigned short)size.X, (unsigned short)size.Y,
+             (unsigned)(uintptr_t)signal_theirs, (unsigned)(uintptr_t)server);
+    std::wstring line;
+    append_argument(line, exe);
+    line += args;
+    std::vector<wchar_t> command_line(line.begin(), line.end());
+    command_line.push_back(L'\0');
+
+    HANDLE handles[4] = {server, in, out, signal_theirs};          // only these are inherited
+    SIZE_T attr_size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &attr_size);
+    std::vector<unsigned char> attr_buf(attr_size);
+    LPPROC_THREAD_ATTRIBUTE_LIST attrs = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attr_buf.data());
+    STARTUPINFOEXW si{};
+    si.StartupInfo.cb = sizeof si;
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = in;
+    si.StartupInfo.hStdOutput = out;
+    si.StartupInfo.hStdError = out;
+    PROCESS_INFORMATION pi{};
+    BOOL ok = InitializeProcThreadAttributeList(attrs, 1, 0, &attr_size);
+    if (ok) {
+        ok = UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof handles, nullptr, nullptr);
+        si.lpAttributeList = attrs;
+        if (ok) ok = CreateProcessW(nullptr, command_line.data(), nullptr, nullptr, TRUE, EXTENDED_STARTUPINFO_PRESENT | DETACHED_PROCESS,
+                                    nullptr, nullptr, &si.StartupInfo, &pi);
+        DeleteProcThreadAttributeList(attrs);
+    }
+    SetHandleInformation(in, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(out, HANDLE_FLAG_INHERIT, 0);
+    CloseHandle(signal_theirs);
+    if (!ok) { fprintf(stderr, "DBG CreateProcess %lu\n", GetLastError()); CloseHandle(signal_ours); CloseHandle(server); return nullptr; }
+    CloseHandle(pi.hThread);
+    HANDLE reference = open_console_driver(L"\\Reference", GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE, server, false, FILE_SYNCHRONOUS_IO_NONALERT);
+    CloseHandle(server);
+    OwnConsole* c = new OwnConsole;
+    c->signal = signal_ours;
+    c->reference = reference;
+    c->process = pi.hProcess;
+    if (!reference) { close_own_console(c); return nullptr; }
+    return c;
+}
+
+void resize_own_console(OwnConsole* c, COORD size) {
+    if (!c || !c->signal) return;
+    const unsigned short msg[3] = {8, (unsigned short)size.X, (unsigned short)size.Y};      // PTY_SIGNAL_RESIZE_WINDOW, width, height
+    DWORD n = 0;
+    WriteFile(c->signal, msg, sizeof msg, &n, nullptr);
+}
+
 }  // namespace
+
+// Programs on a console can draw pictures only on Windows Terminal's pseudo console (see find_open_console).
+bool pictures_pass_through() { return !find_open_console().empty(); }
 
 std::string default_shell() {
     // $SHELL, as on Unix, when it names a program that can be found (a Unix path such as /usr/bin/bash, which some shells set, cannot)
@@ -138,14 +320,25 @@ bool Session::start(std::string& error) {
         return false;
     }
     HPCON console = nullptr;
-    const HRESULT hr = CreatePseudoConsole(console_size(rows_, cols_), in_read, out_write, 0, &console);
+    const std::wstring open_console = find_open_console();
+    if (!open_console.empty()) {                                 // Windows Terminal's, which passes pictures on
+        console = (HPCON)create_own_console(open_console, console_size(rows_, cols_), in_read, out_write);
+        own_console_ = console != nullptr;
+    }
+    if (!console) {                                              // the system's
+        const HRESULT hr = CreatePseudoConsole(console_size(rows_, cols_), in_read, out_write, 0, &console);
+        if (FAILED(hr)) {
+            error = windows_error("CreatePseudoConsole (Windows 10 1809 or later is needed)", (DWORD)hr);
+            CloseHandle(in_read); CloseHandle(out_write); CloseHandle(in_write); CloseHandle(out_read);
+            return false;
+        }
+        if (!open_console.empty()) {                             // OpenConsole was meant but did not start: no pictures after all
+            std::lock_guard<std::mutex> lock(mutex_);
+            emulator_.set_graphics(cell_w_, cell_h_, false);
+        }
+    }
     CloseHandle(in_read);                                        // the console has its own copies of its ends
     CloseHandle(out_write);
-    if (FAILED(hr)) {
-        error = windows_error("CreatePseudoConsole (Windows 10 1809 or later is needed)", (DWORD)hr);
-        CloseHandle(in_write); CloseHandle(out_read);
-        return false;
-    }
     {
         std::lock_guard<std::mutex> lock(console_mutex_);
         console_ = console;
@@ -236,7 +429,9 @@ void Session::close_console() {
         console = (HPCON)console_;
         console_ = nullptr;
     }
-    if (console) ClosePseudoConsole(console);
+    if (!console) return;
+    if (own_console_) close_own_console((OwnConsole*)console);
+    else ClosePseudoConsole(console);
 }
 
 void Session::reader() {
@@ -296,7 +491,9 @@ void Session::tell_size() {
     told_rows_ = emulator_.rows();
     told_cols_ = emulator_.cols();
     std::lock_guard<std::mutex> lock(console_mutex_);
-    if (console_) ResizePseudoConsole((HPCON)console_, console_size(told_rows_, told_cols_));
+    if (!console_) return;
+    if (own_console_) resize_own_console((OwnConsole*)console_, console_size(told_rows_, told_cols_));
+    else ResizePseudoConsole((HPCON)console_, console_size(told_rows_, told_cols_));
 }
 
 }  // namespace vtmux

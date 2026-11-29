@@ -26,6 +26,12 @@ using pid_t = int;                               // Visual C++ has no pid_t: a W
 // found (on the PATH, say: bash, pwsh), else PowerShell (pwsh, else Windows PowerShell), else %ComSpec% (cmd.exe).
 std::string default_shell();
 
+#ifdef _WIN32
+// Whether programs on a console can draw Sixel pictures: only on Windows Terminal's pseudo console (OpenConsole.exe), which vtmux
+// uses when it runs in Windows Terminal or finds one beside itself; the one built into Windows drops them.
+bool pictures_pass_through();
+#endif
+
 // The input modes of the program in a session, which the real terminal must be put in so that it sends keys the way the program
 // expects (see DESIGN.md: Input).
 struct InputModes {
@@ -108,6 +114,7 @@ private:
     void* job_ = nullptr;                        // the program and all it starts (a job object): ended together
     std::atomic<bool> reader_done_{false};
     void* console_ = nullptr;                    // the pseudo console (HPCON), guarded by console_mutex_
+    bool own_console_ = false;                   // it is Windows Terminal's OpenConsole, started by us (see session_win.inc)
     std::mutex console_mutex_;
     void* process_ = nullptr;                    // the program (a process handle)
     void* in_write_ = nullptr;                   // our end of the pipe the console reads the keys from

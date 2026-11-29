@@ -16,9 +16,10 @@ void Session::set_graphics(int cell_w, int cell_h, bool sixel) {
     cell_w_ = cell_w > 0 && cell_h > 0 ? cell_w : 0;
     cell_h_ = cell_w_ > 0 ? cell_h : 0;
 #ifdef _WIN32
-    // A pseudo console drops the Sixel (and ReGIS) a program writes, and answers "what are you" itself, without them; only some of the
-    // other questions reach the emulator, and late. So the program is told no pictures, always: it draws letters, never into nothing.
-    sixel = false;
+    // The system's pseudo console drops the Sixel (and ReGIS) a program writes, and answers "what are you" itself, without them; only
+    // some of the other questions reach the emulator, and late. On it the program is told no pictures, always: it draws letters, never
+    // into nothing. Windows Terminal's pseudo console passes them on (see pictures_pass_through).
+    if (!pictures_pass_through()) sixel = false;
 #endif
     emulator_.set_graphics(cell_w, cell_h, sixel);
     if (has_terminal()) tell_size();                // a program that is already running learns the pixel size too

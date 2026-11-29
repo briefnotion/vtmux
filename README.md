@@ -46,10 +46,16 @@ which brings CMake and Ninja too, and `git`. From a normal prompt:
 
 `m.bat` finds Visual Studio itself; `m.bat test` and `m.bat clean` work as on Linux. Each console is a Windows pseudo console (ConPTY), and
 with no command it runs `%SHELL%` if that names a program it can find (`set SHELL=bash`, say), else PowerShell (`pwsh` if it is installed,
-else Windows PowerShell), else `%ComSpec%` (cmd). Closing a console ends everything that runs on it (it is a Windows job). Two things differ from Linux,
-because a pseudo console is a terminal of its own in between: Sixel and ReGIS pictures drawn by a program inside a console do not come
-through it (so vtmux tells programs inside it that there is no Sixel or ReGIS, and they draw letters; this includes a Linux program run
-over ssh from a vtmux console), and programs are not told the size of the terminal in pixels. vtmux's own screen, fades and slides are the same.
+else Windows PowerShell), else `%ComSpec%` (cmd). Closing a console ends everything that runs on it (it is a Windows job).
+
+**Pictures on Windows.** A pseudo console is a terminal of its own in between, and the one built into Windows drops the Sixel and ReGIS
+pictures a program draws and answers the program's questions about the terminal itself. Windows Terminal ships a newer one,
+`OpenConsole.exe`, which passes both on, so when vtmux runs in Windows Terminal it uses that one: it copies it once to
+`%LOCALAPPDATA%\vtmux\openconsole\<Windows Terminal's version>\` (Windows does not let other programs start it where it is installed) and
+starts each console on it, the way Windows Terminal itself does. Programs inside (vtshow's scenes, or a Linux program over ssh) then
+draw their pictures as they do on Linux. `VTMUX_OPENCONSOLE` names another `OpenConsole.exe` (one next to `vtmux.exe` is used too), and
+`VTMUX_OPENCONSOLE=system` keeps the built-in one, on which vtmux tells programs that there are no pictures, so they draw letters.
+Either way programs are not told the size of the terminal in pixels.
 
     vtmux [--transition slide|dip|dissolve|crossfade] [--transition-ms N] [--no-color] [--no-images] [--fps N] [-- command args ...]
 
@@ -180,9 +186,10 @@ whatever happens to the cells; the painter gives the pieces to vtscreen as pixel
   clock). `ctest --test-dir build` runs the same tests from the CMake build.
 - On Windows `build\m.bat test` builds and runs them with Visual C++ (warnings as errors). The session tests there are
   `tests/session_win_tests.cpp`: cmd and ping on real pseudo consoles (output, exit codes, keys, Ctrl-C, resizing, the environment,
-  quoting, hanging up a whole process tree, heavy output). The app tests run sh and its tools, so they need a Unix toolset on the PATH
-  (Git for Windows' `usr\bin`), and say they are skipped without one; the tests of pictures and of what the real terminal can do are left
-  out there, as a pseudo console does not pass them on. The scripts in `tests/e2e` and `tests/conformance` are Linux only.
+  quoting, hanging up a whole process tree, heavy output, and, run in Windows Terminal or with `VTMUX_OPENCONSOLE`, Sixel and ReGIS
+  pictures coming through). The app tests run sh and its tools, so they need a Unix toolset on the PATH (Git for Windows' `usr\bin`), and
+  say they are skipped without one; their tests of pictures and of what the real terminal can do are left out there. The scripts in
+  `tests/e2e` and `tests/conformance` are Linux only.
 - `tests/e2e/run.sh` runs the real `vtmux` in a pseudo-terminal with real programs inside (`less`, `vi`, `top`, `htop`, Ctrl-C and
   Ctrl-Z, resizing, the mode mirroring, rapid switching, heavy output, idle CPU) and reads the screen back with a terminal emulator.
 - The pictures have their own tests. `tests/pictures_tests.cpp` feeds random streams into one emulator that holds pictures and another that holds letters in

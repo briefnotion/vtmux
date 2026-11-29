@@ -205,6 +205,30 @@ int main() {
         CHECK(wait_for([&] { return s.modes().bracketed_paste; }));
     }
 
+    // ---- on Windows Terminal's pseudo console (in Windows Terminal, or VTMUX_OPENCONSOLE), pictures come through: Sixel and ReGIS
+    if (pictures_pass_through()) {
+        char dir[MAX_PATH];
+        GetTempPathA(MAX_PATH, dir);
+        const std::string sixel_file = std::string(dir) + "vtmux_test_" + std::to_string(GetCurrentProcessId()) + ".six";
+        const std::string regis_file = std::string(dir) + "vtmux_test_" + std::to_string(GetCurrentProcessId()) + ".regis";
+        auto write = [](const std::string& path, const std::string& s) {
+            FILE* f = std::fopen(path.c_str(), "wb");
+            if (f) { std::fwrite(s.data(), 1, s.size(), f); std::fclose(f); }
+        };
+        write(sixel_file, "\x1bPq\"1;1;40;12#1;2;100;0;0#1!40~-!40~\x1b\\");                       // 40 x 12 pixels of red
+        write(regis_file, "\x1bP0pS(E)W(I(R))P[20,20]V[200,20]V[200,100]V[20,100]V[20,20]\x1b\\");   // a box
+        for (const std::string& file : {sixel_file, regis_file}) {
+            Session s(10, 40, {"cmd", "/c", "type " + file + " & ping -n 3 127.0.0.1 >nul"});
+            s.set_graphics(10, 20, true);
+            CHECK(s.start(error));
+            CHECK(wait_for([&] { return s.with_emulator([](Emulator& e) { return e.has_pictures(); }); }));
+        }
+        DeleteFileA(sixel_file.c_str());
+        DeleteFileA(regis_file.c_str());
+    } else {
+        std::printf("(not in Windows Terminal and no VTMUX_OPENCONSOLE: the test of pictures through the console is skipped)\n");
+    }
+
     if (failures == 0) std::printf("all session tests (Windows) passed\n");
     return failures == 0 ? 0 : 1;
 }
