@@ -52,8 +52,8 @@ A console that ends by itself (the shell exits) closes. Closing the last one lea
 
 | module | file | does | status |
 |---|---|---|---|
-| parser | `src/vtparser.*` | bytes to events (state machine, split-proof, UTF-8); the data of a Sixel string (`DCS q`) is collected, up to 32 MiB; other device control strings are skipped | done, tested |
-| emulator | `src/emulator.*`, `src/width.*` | the terminal in memory: cells, cursor, scrollback, alt screen, modes, replies; decodes Sixel (vtscreen's `sixel_decode`) and places it | done, being completed (VT52, VT102 extras) |
+| parser | `src/vtparser.*` | bytes to events (state machine, split-proof, UTF-8); the data of a Sixel (`DCS q`) or ReGIS (`DCS p`) string is collected, up to 32 MiB; other device control strings are skipped | done, tested |
+| emulator | `src/emulator.*`, `src/width.*` | the terminal in memory: cells, cursor, scrollback, alt screen, modes, replies; decodes Sixel (vtscreen's `sixel_decode`) and ReGIS (`regis_decode`) and places them | done, being completed (VT52, VT102 extras) |
 | pictures | `src/pictures.h` | the picture layer: a tile (picture, piece) for each cell of both screens and each line of the scrollback, and the store of pictures with its budget | done, tested |
 | keys | `src/keys.*` | raw input bytes to key events (arrows, F keys, Escape, paste) for command mode | done, tested |
 | painter | `src/render.*` | emulator dirty rows to a retained vtscreen Picture (colours, bold, reverse, cursor); the tiles to one Raster placed on the Picture | done, tested |
@@ -98,7 +98,7 @@ cell's `inv`; bold brightens palette colours 0 to 7 and is also the bold attribu
 attributes); italic, underline, strikethrough and blink are cell attributes that vtscreen sends to the terminal. A wide character is a
 `CELL_WIDE` cell and a `CELL_TAIL` cell (vtscreen draws the pair once and turns a torn pair into a blank, so slides and dissolves are safe).
 
-## Pictures (Sixel)
+## Pictures (Sixel and ReGIS)
 
 vtmux asks the real terminal at start (vtpen: Sixel? the size of a cell?) and tells vtscreen (`set_image_support`) and every console (`Emulator::set_graphics`),
 so that what programs ask is answered truly (DA1 names Sixel only if the terminal has it, `CSI 14/16/18 t`, XTSMGRAPHICS, XTVERSION, and the
@@ -129,7 +129,25 @@ ends below the picture, in the column it began (as xterm and the DEC terminals d
   `render_pictures_tests.cpp` compares the painter's pixels with the emulator's tiles, with fresh painters, copies and scrolled-back views; the transition and app tests use real shells; the
   end-to-end test sends a Sixel picture to a pretend terminal that can and one that cannot.
 
-Not done: a stand-in made of letters for a terminal without Sixel, ReGIS, an answer to DECRQM for modes 80 and 8452, noticing a change of the font size while running.
+### ReGIS (2026-11-28)
+
+The decisions (user): programs inside vtmux that speak ReGIS (vtweather, the vtshow moon) work, shown wherever Sixel pixels are; the core commands only; the decoder lives in vtscreen next to
+`sixel_decode`. Not chosen: passing ReGIS through (breaks with several consoles, scrolling and transitions), converting pictures to ReGIS for a terminal that has no Sixel.
+
+- **Parser.** `ESC P params p data ST` (no marker, no intermediate byte) reaches the emulator as `dcs` with final `p`; same 32 MiB limit.
+- **Reader.** `vtscreen::regis_decode(data, p1, RegisState&, RegisLayer&)` draws on a layer (the pixels drawn, and which were erased) and keeps no picture of its own. The state (position, write
+  mode, colour, the 16-colour map) is the caller's and goes on between strings (`p1` 0 or 2) or starts over (1 or 3). Coordinates are pixels from the top left (what `S(A[..])` says is not
+  needed: xterm's ReGIS is 1:1 too). Lines are stepped so that the same line is drawn whatever part of it is cut, circles and arcs are polylines, polygons are even-odd scan lines.
+  Checked against vtpen's own writer: what `Regis::draw` writes for a `Drawing` comes back within a pixel of what vtpen draws for it.
+- **Layer to tiles.** `Emulator::regis_string`: the layer is the pane in pixels (up to 4096 by 4096), made again when the pane or the cell size changes. After a string, the cells in the box
+  the string touched get new pixels (the piece they had, erased pixels removed, drawn pixels on top); the cells that changed share one new picture and the ones that did not keep their tile, so
+  an unchanged drawing costs nothing and the painter sees nothing to do. A cell left with no pixels has no piece. `S(E)` clears all the tiles of the screen (Sixel too: one graphics screen).
+  Nothing moves the text cursor or scrolls. The state is per emulator, copied with it, and starts over on a full reset.
+- **Answers.** DA1 names 3 (ReGIS) and 4 (Sixel) when pictures are on; XTSMGRAPHICS item 3 (ReGIS) is answered like item 2.
+- **Tests.** `parser_tests` (DCS `p`), `pictures_tests` (ReGIS on the tiles: lines, letters wiping, erase, `S(E)`, over Sixel, scrolling and history, alternate screen, state, resize, off, copies),
+  `render_pictures_tests` (the painter's pixels), vtscreen's `regis_tests` (the reader: commands, hostile strings, mutation-checked, and the comparison with vtpen). By hand: vtweather's real output (map and rain fills) fed to the emulator and rendered from the tiles.
+
+Not done: a stand-in made of letters for a terminal without Sixel, converting pictures to ReGIS for a terminal that has it only, ReGIS text, loaded characters and macrographs, an answer to DECRQM for modes 80 and 8452, noticing a change of the font size while running.
 
 ## Not in the first version
 

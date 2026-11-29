@@ -53,9 +53,10 @@ void VtParser::dispatch_csi(char final, VtParserEvents& ev) {
 }
 
 void VtParser::dcs_final(uint8_t b) {
-    if (b == 'q' && marker_ == 0 && intermediates_.empty()) {
+    if ((b == 'q' || b == 'p') && marker_ == 0 && intermediates_.empty()) {
         finish_params();
-        state_ = State::DcsString;                               // Sixel: its data is collected
+        dcs_final_ = (char)b;
+        state_ = State::DcsString;                               // Sixel or ReGIS: its data is collected
     } else {
         state_ = State::StringIgnore;                            // any other device control string: skipped to its end
     }
@@ -63,7 +64,7 @@ void VtParser::dcs_final(uint8_t b) {
 
 void VtParser::finish_string(VtParserEvents& ev) {
     if (state_ == State::OscString && !string_too_long_) ev.osc(string_);
-    if (state_ == State::DcsString && !string_too_long_) ev.dcs(params_, marker_, intermediates_, 'q', string_);
+    if (state_ == State::DcsString && !string_too_long_) ev.dcs(params_, marker_, intermediates_, dcs_final_, string_);
     if (string_.capacity() > (1u << 20)) std::string().swap(string_);        // (a big picture's data does not stay allocated)
     string_.clear();
     string_too_long_ = false;

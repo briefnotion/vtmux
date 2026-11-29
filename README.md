@@ -73,15 +73,18 @@ cursor is drawn once a console has landed. Everything is timed by the clock, so 
   Your terminal program may have its own switch for this too.
 - Paste goes through as a paste (bracketed, if the program asked for that).
 
-## Pictures (Sixel)
+## Pictures (Sixel and ReGIS)
 
 If your terminal can draw Sixel pictures, programs in a console can draw them as they would in the terminal itself, and the pictures behave like
-text. (It has been tried with Windows Terminal; any terminal that answers the two questions below should do.)
+text. (It has been tried with Windows Terminal; any terminal that answers the two questions below should do.) Programs that draw with **ReGIS**, DEC's vector
+graphics language (like [vtweather](https://github.com/briefnotion/vtweather) and [vtshow](https://github.com/briefnotion/vtshow), which prefer it when they are told it is there),
+work too: vtmux reads the ReGIS they send and draws it on the same pieces of pictures as Sixel, so it is shown on any terminal that can show Sixel, and it scrolls, wipes, fades and
+slides exactly as a Sixel picture does.
 
 At start vtmux asks your terminal two things: can it draw Sixel, and how big is one character cell in pixels. It is [vtpen](https://github.com/briefnotion/vtpen)
 that asks, before vtmux takes the screen over; it takes a moment, a second at most when the terminal never answers, and what you type meanwhile is not lost.
-The consoles are then told the truth: the device attributes name Sixel only if the terminal has it, the sizes of a cell and of the window are answered (`CSI 14 t`, `16 t`, `18 t`; the pseudo-terminal's window size carries the pixels too), so are the number of colours and the biggest picture (256 colours, 4096 by
-4096 pixels), and `XTVERSION` says `vtmux`. A program that looks first, as Sixel programs do, then does the right thing.
+The consoles are then told the truth: the device attributes name Sixel and ReGIS only if the terminal can show pictures, the sizes of a cell and of the window are answered (`CSI 14 t`, `16 t`, `18 t`; the pseudo-terminal's window size carries the pixels too), so are the number of colours and the biggest picture (256 colours, 4096 by
+4096 pixels, for Sixel and for ReGIS), and `XTVERSION` says `vtmux`. A program that looks first, as Sixel programs do, then does the right thing.
 
 What a picture does:
 
@@ -89,7 +92,10 @@ What a picture does:
   with its lines, and shows when you look back through the history.
 - A letter written over a cell takes that cell's piece of the picture. Erasing, and inserting or deleting characters and lines, wipe or move the pieces with
   the cells. The alternate screen (vim, less) has pictures of its own. `ESC [ 3 J` clears the ones in the history, and a full reset (`reset`) clears the ones on the screens.
-- After a picture the cursor is on the row below it, in the column where the picture began, and the screen scrolls if it has to (as xterm and the DEC
+- ReGIS (`ESC P p ... ST`) draws on the screen at the pixel positions it names, from the top left of the console, and does not move the text cursor or scroll anything. What it draws
+  goes onto the pieces of the cells it falls in, over what they hold (a Sixel picture, or earlier ReGIS), and what it erases (`W(E)`, `S(E)`) is taken off them; a drawing that changes nothing changes nothing.
+  Every console keeps its own ReGIS state (position, write mode, colour map), which `ESC P 1 p` and a reset start over.
+- After a Sixel picture the cursor is on the row below it, in the column where the picture began, and the screen scrolls if it has to (as xterm and the DEC
   terminals do). With mode 8452 set the cursor stays on the last row of the picture, to its right. With mode 80 (DECSDM) set the picture starts at the top left
   of the screen, nothing scrolls, what does not fit is cut off, and the cursor stays where it was.
 - Pictures go with their console through the transitions: a slide moves them, a crossfade dissolves the pixels, a dissolve changes each cell's pixels over
@@ -97,14 +103,17 @@ What a picture does:
 
 Limits:
 
-- A picture can be 4096 by 4096 pixels and 256 colours (bigger is cut off), and its Sixel text up to 32 MiB (more is thrown away, picture and all).
+- A picture can be 4096 by 4096 pixels and 256 colours (bigger is cut off), and its Sixel text up to 32 MiB (more is thrown away, picture and all). ReGIS draws on at most the same 4096 by 4096.
+- ReGIS is understood in its core: position (`P`, absolute and relative), vectors and dots (`V`), circles and arcs (`C`), filled polygons and circles (`F`), write modes (`W`: draw, erase, a colour
+  by number or letter; lines are always solid), and the screen commands (`S`: erase, the colour map in HLS, RGB or a letter). Text (`T`), loaded characters (`L`), macrographs (`@`)
+  and reports (`R`) are skipped without harm, and so is anything else it does not know. Coordinates are pixels, and what is off the console is not drawn.
 - 64 MiB of pictures are kept for each console (4 bytes a pixel). When that is full, pictures that nothing shows any more go first, then the oldest, even
   if they are in the history. A picture too big to keep is not shown, but still takes its room on the screen.
 - The size of a cell is asked once, at start. If you change the font size afterwards, restart vtmux.
 - The cursor is not drawn over a picture.
 
 When your terminal cannot draw Sixel, or you start `vtmux --no-images` (or with `VTMUX_NO_IMAGES` set, or with `--no-color`: no pictures without colour), the
-programs are told there is no Sixel, and a picture sent anyway is thrown away and takes no room. The same is so when vtmux was built without its second
+programs are told there is no Sixel and no ReGIS, and a picture or a ReGIS string sent anyway is thrown away and takes no room. (A terminal that can draw only ReGIS and not Sixel gets no pictures: what vtmux keeps are pixels, and it shows them as Sixel.) The same is so when vtmux was built without its second
 submodule, vtpen (`git clone --recursive` brings it), which then is simply not used.
 
 ## Commands (after the colon)
@@ -135,7 +144,7 @@ for a fade (`blend`), draws the bar, and shows the result. Normal-mode input byt
 must then send keys the way the program expects, vtmux puts it in the shown console's input modes (application cursor keys, bracketed
 paste, mouse, focus) and takes it out of them again on the way out.
 
-A Sixel picture is cut into one piece for each character cell and kept in a picture layer beside the text (`src/pictures.h`), which follows
+A Sixel picture (or what a ReGIS string draws) is cut into one piece for each character cell and kept in a picture layer beside the text (`src/pictures.h`), which follows
 whatever happens to the cells; the painter gives the pieces to vtscreen as pixels (`Picture::place_image`), and the transitions carry them along.
 
 ## What is not done yet
@@ -146,7 +155,7 @@ whatever happens to the cells; the painter gives the pieces to vtscreen as pixel
 - No detach and attach (there is no server), no splits, no copy mode (the history can be looked at, not selected from), no mouse commands, no config file.
 - Not supported by the emulator: double width and double height lines (`ESC # 3` to `6`; they are ignored), combining marks (they
   are dropped). The 80/132 column switch (DECCOLM) works inside the pane: see below.
-- Pictures: no stand-in is drawn for a terminal that cannot show Sixel, no other graphics language (ReGIS) is understood, and the size of a cell is asked only once, at start.
+- Pictures: no stand-in is drawn for a terminal that cannot show Sixel (and a terminal with ReGIS only is not given pictures either), only the core of ReGIS is understood (no text, loaded characters, macrographs or reports), and the size of a cell is asked only once, at start.
 
 ## Tests
 
@@ -158,6 +167,7 @@ whatever happens to the cells; the painter gives the pieces to vtscreen as pixel
   Ctrl-Z, resizing, the mode mirroring, rapid switching, heavy output, idle CPU) and reads the screen back with a terminal emulator.
 - The pictures have their own tests. `tests/pictures_tests.cpp` feeds random streams into one emulator that holds pictures and another that holds letters in
   their place, and checks that what happens to the pieces is what happens to the letters (writing over, erasing, scrolling, the history, the other screen);
+  it also draws ReGIS on the pieces (lines, erasing, over Sixel, scrolling, the state between strings). vtscreen's `tests/regis_tests.cpp` tests the ReGIS reader itself, against the commands by hand, hostile strings, and what vtpen writes;
   `tests/render_pictures_tests.cpp` checks the pixels the painter gives vtscreen against what the emulator holds; the transitions and the help card are
   tested with pictures too, and the end-to-end test runs a program that draws a Sixel picture in a pretend terminal that can, and in one that cannot.
 - `tests/conformance/run.sh` feeds thousands of generated escape-sequence streams, hand-written screens and real program captures to the

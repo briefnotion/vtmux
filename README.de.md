@@ -72,10 +72,12 @@ Cursor wird gezeichnet, sobald eine Konsole gelandet ist. Alles wird von der Uhr
   Dein Terminalprogramm hat dafür möglicherweise auch einen eigenen Schalter.
 - Einfügen geht als Einfügen durch (geklammert, wenn das Programm es verlangt hat).
 
-## Bilder (Sixel)
+## Bilder (Sixel und ReGIS)
 
 Wenn dein Terminal Sixel-Bilder zeichnen kann, können Programme in einer Konsole sie so zeichnen wie im Terminal selbst, und die Bilder verhalten sich wie
 Text. (Ausprobiert mit Windows Terminal; jedes Terminal, das die beiden Fragen unten beantwortet, sollte gehen.)
+
+Programme, die mit **ReGIS** zeichnen, DECs Vektorgrafik-Sprache (wie [vtweather](https://github.com/briefnotion/vtweather) und [vtshow](https://github.com/briefnotion/vtshow), die sie bevorzugen, wenn ihnen gesagt wird, dass es sie gibt), funktionieren ebenfalls: vtmux liest das ReGIS, das sie senden, und zeichnet es auf dieselben Bildstücke wie Sixel, es wird also auf jedem Terminal gezeigt, das Sixel anzeigen kann, und es scrollt, löscht, blendet und gleitet genau wie ein Sixel-Bild. Verstanden wird der Kern von ReGIS (Position, Vektoren, Kreise und Bögen, Füllungen, Schreibmodi und Farbtabelle); Text, geladene Zeichen und Makrografen werden ohne Schaden übersprungen. Ein Terminal, das nur ReGIS und kein Sixel kann, bekommt keine Bilder.
 
 Beim Start fragt vtmux dein Terminal zweierlei: ob es Sixel zeichnen kann und wie viele Pixel eine Zeichenzelle groß ist. Die Frage stellt
 [vtpen](https://github.com/briefnotion/vtpen), bevor vtmux den Bildschirm übernimmt; das dauert einen Moment, höchstens eine Sekunde, wenn das Terminal nie
@@ -146,7 +148,7 @@ Zellen geschieht; der Maler gibt die Stücke als Pixel an vtscreen weiter (`Pict
 - Kein Lösen und Wiederverbinden (es gibt keinen Server), keine geteilten Fenster, kein Kopiermodus (der Verlauf kann angesehen, aber nicht ausgewählt werden), keine Mausbefehle, keine Konfigurationsdatei.
 - Vom Emulator nicht unterstützt: Zeilen doppelter Breite und doppelter Höhe (`ESC # 3` bis `6`; sie werden ignoriert), kombinierende Zeichen (sie werden
   verworfen). Die Umschaltung 80/132 Spalten (DECCOLM) funktioniert innerhalb des Fensterbereichs: siehe unten.
-- Bilder: Für ein Terminal, das kein Sixel zeigen kann, wird kein Ersatz gezeichnet, keine andere Grafiksprache (ReGIS) wird verstanden, und die Größe einer Zelle wird nur einmal gefragt, beim Start.
+- Bilder: Für ein Terminal, das kein Sixel zeigen kann, wird kein Ersatz gezeichnet, von ReGIS wird nur der Kern verstanden (kein Text, keine geladenen Zeichen, keine Makrografen), und ein Terminal, das nur ReGIS kann, bekommt keine Bilder, und die Größe einer Zelle wird nur einmal gefragt, beim Start.
 
 ## Tests
 

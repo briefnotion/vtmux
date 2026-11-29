@@ -73,10 +73,12 @@ cursor's drawn once a console has landed. Ever'tin' is timed by da clock, so a s
   Your terminal program might have its own switch for dis too.
 - Paste goes t'rough as a paste (bracketed, if da program asked for dat).
 
-## Pictures (Sixel)
+## Pictures (Sixel and ReGIS)
 
 If your terminal can draw Sixel pictures, cher, programs in a console can draw dem like dey would in da terminal itself, and da pictures behave like
 text. (It been tried wit' Windows Terminal; any terminal dat answers da two questions below should do, yeah.)
+
+Programs dat draw wit' **ReGIS**, DEC's vector graphics language (like [vtweather](https://github.com/briefnotion/vtweather) and [vtshow](https://github.com/briefnotion/vtshow), which like it best when dey're told it's dere), work too, cher: vtmux reads da ReGIS dey send and draws it on da same pieces of pictures as Sixel, so it shows on any terminal dat can show Sixel, and it scrolls, wipes, fades and slides jus' like a Sixel picture. Da core of ReGIS is understood (position, vectors, circles and arcs, fills, write modes and da colour map); text, loaded characters and macrographs are skipped wit'out harm. A terminal dat can draw only ReGIS and not Sixel gets no pictures, yeah.
 
 At start vtmux asks your terminal two t'ings: can it draw Sixel, and how big is one character cell in pixels. It's [vtpen](https://github.com/briefnotion/vtpen)
 dat asks, before vtmux takes da screen over; it takes a moment, a second at most when da terminal never answers, and what you type meanwhile ain't lost.
@@ -146,7 +148,7 @@ whatever happens to the cells; da painter gives da pieces to vtscreen as pixels 
 - No detach and attach (dere's no server), no splits, no copy mode (da history can be looked at, not selected from), no mouse commands, no config file.
 - Not supported by da emulator: double width and double height lines (`ESC # 3` to `6`; dey're ignored), combinin' marks (dey
   are dropped). Da 80/132 column switch (DECCOLM) works inside da pane: see below.
-- Pictures: no stand-in is drawn for a terminal dat can't show Sixel, no udder graphics language (ReGIS) is understood, and da size of a cell is asked only once, at start.
+- Pictures: no stand-in is drawn for a terminal dat can't show Sixel, only da core of ReGIS is understood (no text, loaded characters or macrographs) and a terminal wit' ReGIS only gets no pictures, and da size of a cell is asked only once, at start.
 
 ## Tests
 

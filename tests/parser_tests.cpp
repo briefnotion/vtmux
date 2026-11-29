@@ -182,6 +182,20 @@ int main() {
     CHECK_EQ(run("\x1bPq~\x1b[A"), std::string("csi[||A] "));                             // an ESC that is not ST abandons it, with no picture
     CHECK_EQ(run("\x1bPq~\x18" "y"), std::string("p121 "));                               // CAN
     CHECK_EQ(run("\x1bPq~\x1a" "y"), std::string("p121 "));                               // SUB
+    // ---- ReGIS (ESC P params p data ST): passed on like Sixel; with a marker or an intermediate byte it is something else and is skipped
+    CHECK_EQ(run("\x1bP1pP[0,0]V[5,5]\x1b\\" "z"), std::string("dcs[1||p|P[0,0]V[5,5]] p122 "));
+    CHECK_EQ(run("\x1bPpS(E)\x1b\\"), std::string("dcs[||p|S(E)] "));
+    CHECK_EQ(run("\x1bP0;1p\x1b\\"), std::string("dcs[0;1||p|] "));
+    CHECK_EQ(run("\x1bP1pP[0,0]\x1b\\" "\x1bPq~\x1b\\" "\x1bP2pV[]\x1b\\"), std::string("dcs[1||p|P[0,0]] dcs[||q|~] dcs[2||p|V[]] "));
+    CHECK_EQ(run("\x1bP?1pP[0,0]\x1b\\" "z"), std::string("p122 "));                         // a marker: not ReGIS
+    CHECK_EQ(run("\x1bP1$pP[0,0]\x1b\\" "z"), std::string("p122 "));                         // an intermediate byte: not ReGIS
+    CHECK_EQ(run("\x1bP1pP[0,0]\x1b[A"), std::string("csi[||A] "));                            // an ESC that is not ST abandons it, with no drawing
+    CHECK_EQ(run("\x1bP1pP[0,\x18" "z"), std::string("p122 "));                                 // CAN cancels it
+    CHECK_EQ(run("\x1bP1pP[0,0]\x1bP1pV[5,5]\x1b\\"), std::string("dcs[1||p|V[5,5]] "));      // a new DCS starts over
+    CHECK_EQ(run("\x1bP1pP\x07[0,0]\x1b\\"), std::string("dcs[1||p|P\x07[0,0]] "));           // BEL is data
+    CHECK_EQ(run("\x1bP1pP[0,0]\x1b\\" "\x1b[2;3H"), std::string("dcs[1||p|P[0,0]] csi[2;3||H] "));
+    CHECK_EQ(run_limited("\x1bP1p" + std::string(10, 'V') + "\x1b\\" "k", 10), std::string("dcs[1||p|VVVVVVVVVV] p107 "));    // exactly the limit
+    CHECK_EQ(run_limited("\x1bP1p" + std::string(11, 'V') + "\x1b\\" "k", 10), std::string("p107 "));                          // one over: dropped
     CHECK_EQ(run("\x1bPq~\x07" "y\x1b\\"), std::string("dcs[||q|~\x07y] "));            // BEL does not end a DCS: it is data
     CHECK_EQ(run("\x1bPq\x1b\\\x1bPq\x1b\\"), std::string("dcs[||q|] dcs[||q|] "));
     CHECK_EQ(run("\x1bPq~\x1bPq?\x1b\\"), std::string("dcs[||q|?] "));                 // a new DCS starts over (the old one is dropped)

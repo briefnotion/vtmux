@@ -42,9 +42,10 @@ public:
     virtual void csi(const Params& params, char marker, std::string_view intermediates, char final) = 0;
     virtual void esc(std::string_view intermediates, char final) = 0;     // ESC (B, ESC 7, ESC M, ESC # 8 ...
     virtual void osc(std::string_view text) = 0;                 // ESC ] text BEL (or ESC \), for example "0;a title"
-    // ESC P params final data ESC \ : a device control string with data. Only Sixel graphics (final 'q', no marker and no intermediate byte)
-    // is passed on, with the data after the q; every other device control string is skipped to its end, as it always was. Not called
-    // for a string that was cancelled (CAN, SUB, or an ESC that did not start ST) or that was longer than the limit.
+    // ESC P params final data ESC \ : a device control string with data. Only Sixel graphics (final 'q') and ReGIS (final 'p'), with no
+    // marker and no intermediate byte, are passed on, with the data after the final byte; every other device control string is skipped to
+    // its end, as it always was. Not called for a string that was cancelled (CAN, SUB, or an ESC that did not start ST) or that was
+    // longer than the limit.
     virtual void dcs(const Params& params, char marker, std::string_view intermediates, char final, std::string_view data) {
         (void)params; (void)marker; (void)intermediates; (void)final; (void)data;
     }
@@ -63,8 +64,8 @@ public:
     // How long a string (OSC) may be before the rest is dropped.
     static constexpr size_t MAX_STRING = 4096;
     static constexpr size_t MAX_CLIPBOARD_STRING = 1 << 20;     // the limit for an OSC 52 (clipboard) string: 1 MiB
-    static constexpr size_t MAX_SIXEL_STRING = 32u << 20;       // the limit for the data of a Sixel picture: 32 MiB (the rest is dropped, and so is the picture)
-    // The limit for the data of a device control string (Sixel); a different one is for tests.
+    static constexpr size_t MAX_SIXEL_STRING = 32u << 20;       // the limit for the data of a Sixel picture or a ReGIS string: 32 MiB (the rest is dropped, and so is the picture)
+    // The limit for the data of a device control string (Sixel, ReGIS); a different one is for tests.
     void set_max_dcs_string(size_t bytes) { max_dcs_string_ = bytes; }
     static constexpr size_t MAX_PARAMS = 32;
 
@@ -82,7 +83,7 @@ private:
     void dispatch_csi(char final, VtParserEvents& ev);
     void finish_string(VtParserEvents& ev);
     void finish_params();                  // the parameter in progress goes on the list
-    void dcs_final(uint8_t b);             // the final byte of ESC P ... : Sixel goes on to collect its data, every other string is skipped
+    void dcs_final(uint8_t b);             // the final byte of ESC P ... : Sixel and ReGIS go on to collect their data, every other string is skipped
 
     State state_ = State::Ground;
     bool vt52_ = false;
@@ -100,6 +101,7 @@ private:
     std::string string_;
     bool string_too_long_ = false;
     size_t max_dcs_string_ = MAX_SIXEL_STRING;
+    char dcs_final_ = 'q';                 // 'q' (Sixel) or 'p' (ReGIS): which string is being collected
     bool esc_in_string_ = false;        // an ESC inside a string: it ends it if a \ follows
 };
 

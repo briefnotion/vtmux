@@ -346,9 +346,11 @@ void Emulator::set_graphics(int cell_w, int cell_h, bool sixel) {
     sixel_ = sixel && w > 0;
 }
 
-// ESC P params q data ESC \ : a Sixel picture. With Sixel off (the real terminal could not show it) it is discarded.
+// ESC P params q data ESC \ : a Sixel picture, and ESC P params p data ESC \ : ReGIS. With Sixel off (the real terminal could not show
+// pictures) both are discarded.
 void Emulator::dcs(const Params& p, char marker, std::string_view inter, char final, std::string_view data) {
-    if (final != 'q' || marker != 0 || !inter.empty() || !sixel_) return;
+    if ((final != 'q' && final != 'p') || marker != 0 || !inter.empty() || !sixel_) return;
+    if (final == 'p') { regis_string(p.get(0, 0), data); return; }
     vtscreen::SixelLimits limits;
     limits.max_width = SIXEL_MAX_WIDTH;
     limits.max_height = SIXEL_MAX_HEIGHT;
@@ -356,6 +358,100 @@ void Emulator::dcs(const Params& p, char marker, std::string_view inter, char fi
     auto raster = std::make_shared<vtscreen::Raster>();
     if (!vtscreen::sixel_decode(data, p.get(1, 0), *raster, limits)) return;           // nothing to draw: nothing happens
     place_picture(std::move(raster));
+}
+
+// ReGIS: the reader draws what the string says on a layer the size of the screen in pixels (the top left of the pane is 0,0, which
+// is where a ReGIS screen starts), and then every cell the layer touched gets its pixels changed: erased ones go, drawn ones are put
+// on, over what the cell had (a Sixel picture, or ReGIS from before). The cells that changed share one new picture, and the cells
+// that did not keep the tile they had, so a string that draws what is there already changes nothing. The cursor does not move, and
+// nothing scrolls: ReGIS draws on the screen, not in the text.
+struct RegisSurface {
+    vtscreen::RegisState state;
+    vtscreen::RegisLayer layer;
+};
+
+RegisBox::RegisBox() = default;
+RegisBox::~RegisBox() = default;
+RegisBox::RegisBox(const RegisBox& other) : p_(other.p_ ? std::make_unique<RegisSurface>(*other.p_) : nullptr) {}
+RegisBox& RegisBox::operator=(const RegisBox& other) {
+    if (this != &other) p_ = other.p_ ? std::make_unique<RegisSurface>(*other.p_) : nullptr;
+    return *this;
+}
+RegisBox::RegisBox(RegisBox&&) noexcept = default;
+RegisBox& RegisBox::operator=(RegisBox&&) noexcept = default;
+RegisSurface& RegisBox::surface() {
+    if (!p_) p_ = std::make_unique<RegisSurface>();
+    return *p_;
+}
+
+void Emulator::regis_string(int mode, std::string_view data) {
+    if (cell_w_ <= 0 || cell_h_ <= 0) return;
+    RegisSurface& surface = regis_.surface();
+    const int w = std::min(cols_ * cell_w_, SIXEL_MAX_WIDTH), h = std::min(rows_ * cell_h_, SIXEL_MAX_HEIGHT);
+    if (surface.layer.w != w || surface.layer.h != h) surface.layer.init(w, h);
+    vtscreen::regis_decode(data, mode, surface.state, surface.layer);
+    if (!surface.layer.touched()) return;
+    put_regis(surface);
+    surface.layer.clear();
+}
+
+void Emulator::put_regis(RegisSurface& surface) {
+    const vtscreen::RegisLayer& layer = surface.layer;
+    const int screen = use_alt_ ? 1 : 0;
+    if (layer.erase_all) {                                       // S(E): the whole graphics screen goes
+        pictures_.clear_screen(screen);
+        mark_all_dirty();
+    }
+    if (layer.x1 < layer.x0) return;                             // nothing drawn or erased after that
+    const int cw = cell_w_, ch = cell_h_;
+    const int c0 = layer.x0 / cw, c1 = std::min(layer.x1 / cw, cols_ - 1), r0 = layer.y0 / ch, r1 = std::min(layer.y1 / ch, rows_ - 1);
+    const int tiles_w = c1 - c0 + 1, tiles_h = r1 - r0 + 1;
+    if (tiles_w <= 0 || tiles_h <= 0) return;
+    auto raster = std::make_shared<vtscreen::Raster>();
+    raster->init(tiles_w * cw, tiles_h * ch);
+
+    struct Changed { int row, col; bool ink; };
+    std::vector<Changed> changed;
+    auto same = [](const vtscreen::Pixel& a, const vtscreen::Pixel& b) { return (a.a == 0 && b.a == 0) || a == b; };
+    for (int r = r0; r <= r1; r++) {
+        for (int c = c0; c <= c1; c++) {
+            const Tile old = pictures_.tile(screen, r, c);
+            const vtscreen::Raster* before = nullptr;
+            if (!old.empty()) {
+                const Pictures::Image* im = pictures_.image(old.image);
+                if (im) before = im->raster.get();
+            }
+            bool differs = false, ink = false;
+            for (int y = 0; y < ch; y++) {
+                for (int x = 0; x < cw; x++) {
+                    vtscreen::Pixel was;
+                    if (before) {
+                        const int bx = old.col * cw + x, by = old.row * ch + y;
+                        if (before->inside(bx, by)) was = before->at(bx, by);
+                    }
+                    vtscreen::Pixel now = was;
+                    const int px = c * cw + x, py = r * ch + y;
+                    if (layer.inside(px, py)) {
+                        const size_t at = (size_t)py * layer.w + px;
+                        if (layer.erased[at]) now = vtscreen::Pixel();
+                        else if (layer.px[at].a) now = layer.px[at];
+                    }
+                    if (!same(now, was)) differs = true;
+                    if (now.a) ink = true;
+                    raster->at((c - c0) * cw + x, (r - r0) * ch + y) = now;
+                }
+            }
+            if (differs) changed.push_back({r, c, ink});
+        }
+    }
+    if (changed.empty()) return;
+    const uint32_t id = pictures_.add(raster, (size_t)raster->w * raster->h * sizeof(vtscreen::Pixel));
+    int last_row = -1;
+    for (const Changed& ch_ : changed) {
+        if (id && ch_.ink) pictures_.put(screen, ch_.row, ch_.col, Tile{id, (uint16_t)(ch_.col - c0), (uint16_t)(ch_.row - r0)});
+        else pictures_.clear(screen, ch_.row, ch_.col, ch_.col + 1);
+        if (ch_.row != last_row) { mark_dirty(ch_.row); last_row = ch_.row; }
+    }
 }
 
 // Cut the picture into tiles, one for each cell, and put them where the cursor is, a row of cells at a time, going down as a
@@ -599,7 +695,7 @@ void Emulator::clear_screen_home() {
 }
 
 std::string Emulator::device_attributes() const {
-    return sixel_ ? "\x1b[?1;2;4c" : "\x1b[?1;2c";             // (4 is Sixel graphics)
+    return sixel_ ? "\x1b[?1;2;3;4c" : "\x1b[?1;2c";           // (3 is ReGIS graphics, 4 is Sixel graphics)
 }
 
 // XTWINOPS: the questions. 14: the text area in pixels, 16: one cell in pixels, 18: the text area in cells. The pixel ones are only
@@ -618,16 +714,16 @@ void Emulator::window_op(const Params& p) {
     }
 }
 
-// XTSMGRAPHICS. Item 1 is the number of colours in a picture, item 2 the biggest picture. Reading (1), resetting (2) and reading the
+// XTSMGRAPHICS. Item 1 is the number of colours in a picture, item 2 the biggest picture (item 3 the same for ReGIS). Reading (1), resetting (2) and reading the
 // biggest (4) all give the same answer (there is only one setting); setting one (3) is refused. Only answered when Sixel is on.
 void Emulator::graphics_attributes(const Params& p) {
     if (!sixel_) return;
     const int item = p.get(0, 0), action = p.get(1, 0);
-    if (item != 1 && item != 2) { reply_ += "\x1b[?" + std::to_string(item) + ";1S"; return; }       // not an item we know
+    if (item != 1 && item != 2 && item != 3) { reply_ += "\x1b[?" + std::to_string(item) + ";1S"; return; }       // not an item we know
     if (action < 1 || action > 4) { reply_ += "\x1b[?" + std::to_string(item) + ";2S"; return; }     // not an action we know
     if (action == 3) { reply_ += "\x1b[?" + std::to_string(item) + ";3S"; return; }                   // setting: refused
     if (item == 1) reply_ += "\x1b[?1;0;" + std::to_string(SIXEL_COLOURS) + "S";
-    else reply_ += "\x1b[?2;0;" + std::to_string(SIXEL_MAX_WIDTH) + ";" + std::to_string(SIXEL_MAX_HEIGHT) + "S";
+    else reply_ += "\x1b[?" + std::to_string(item) + ";0;" + std::to_string(SIXEL_MAX_WIDTH) + ";" + std::to_string(SIXEL_MAX_HEIGHT) + "S";
 }
 
 void Emulator::device_status(const Params& p, char marker) {
@@ -669,6 +765,7 @@ void Emulator::full_reset() {
     pictures_.clear_screen(0);
     pictures_.clear_screen(1);
     sixel_display_mode_ = false; sixel_cursor_right_ = false;
+    if (regis_.peek()) regis_.peek()->state.reset();
     auto_wrap_ = true; newline_mode_ = false; bracketed_paste_ = false; focus_reporting_ = false; reverse_video_ = false;
     reverse_wrap_ = false; mouse_tracking_ = 0; mouse_sgr_ = false;
     allow_deccolm_ = false;

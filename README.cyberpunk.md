@@ -73,10 +73,12 @@ cursor is drawn once a console has landed. Everything is timed by the clock, so 
   Your terminal program may have its own switch for this too.
 - Paste goes through as a paste (bracketed, if the program asked for that).
 
-## Pictures (Sixel) (pixels in the stream)
+## Pictures (Sixel and ReGIS) (pixels in the stream)
 
 If your terminal can draw Sixel pictures, programs in a console can draw them as they would in the terminal itself, and the pictures behave like
 text. (It has been tried with Windows Terminal; any terminal that answers the two questions below should do.)
+
+Programs that draw with **ReGIS**, DEC's vector graphics language (like [vtweather](https://github.com/briefnotion/vtweather) and [vtshow](https://github.com/briefnotion/vtshow), which prefer it when they are told it is there), work too: vtmux reads the ReGIS they send and draws it on the same pieces of pictures as Sixel, so it shows on any terminal that can show Sixel, and it scrolls, wipes, fades and slides exactly as a Sixel picture does. The core of ReGIS is understood (position, vectors, circles and arcs, fills, write modes and the colour map); text, loaded characters and macrographs are skipped without harm. A terminal that can draw only ReGIS and not Sixel gets no pictures.
 
 At boot vtmux pings your terminal for two things: can it draw Sixel, and how big is one character cell in pixels. It is [vtpen](https://github.com/briefnotion/vtpen)
 that asks, before vtmux takes the screen over; it takes a moment, a second at most when the terminal never answers, and what you type meanwhile is not lost.
@@ -146,7 +148,7 @@ whatever happens to the cells; the painter gives the pieces to vtscreen as pixel
 - No detach and attach (there is no server), no splits, no copy mode (the history can be looked at, not selected from), no mouse commands, no config file.
 - Not supported by the emulator: double width and double height lines (`ESC # 3` to `6`; they are ignored), combining marks (they
   are dropped). The 80/132 column switch (DECCOLM) works inside the pane: see below.
-- Pictures: no stand-in is drawn for a terminal that cannot show Sixel, no other graphics language (ReGIS) is understood, and the size of a cell is asked only once, at start.
+- Pictures: no stand-in is drawn for a terminal that cannot show Sixel, only the core of ReGIS is understood (no text, loaded characters or macrographs) and a terminal with ReGIS only gets no pictures, and the size of a cell is asked only once, at start.
 
 ## Tests (stress-testing the rig)
 

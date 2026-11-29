@@ -752,13 +752,13 @@ int main() {
     // ---- what the real terminal can do is told to every console (here: a cell of 9 x 18 pixels, and Sixel)
     {
         AppOptions o;
-        o.first_command = {"sh", "-c", "stty raw -echo; printf '\\033[16t\\033[c'; head -c 18 | tr '\\033' '@'; sleep 5"};
+        o.first_command = {"sh", "-c", "stty raw -echo; printf '\\033[16t\\033[c'; head -c 20 | tr '\\033' '@'; sleep 5"};
         o.outer.cell_w = 9;
         o.outer.cell_h = 18;
         o.outer.sixel = true;
         App app(10, 60, o);
         CHECK(app.start(error));
-        CHECK(pump(app, [&] { return screen_text(app.frame(g_now)).find("@[6;18;9t@[?1;2;4c") != std::string::npos; }));     // the cell, and Sixel (4)
+        CHECK(pump(app, [&] { return screen_text(app.frame(g_now)).find("@[6;18;9t@[?1;2;3;4c") != std::string::npos; }));     // the cell, and ReGIS (3) and Sixel (4)
         // and a console that is opened later is told too
         type(app, "\x02:new -- sh -c \"stty raw -echo; printf '\\033[14t'; head -c 12 | tr '\\033' '@'; sleep 5\"\r");
         CHECK(pump(app, [&] { return screen_text(app.frame(g_now)).find("@[4;162;540t") != std::string::npos; }));            // 9 rows of 18 and 60 columns of 9

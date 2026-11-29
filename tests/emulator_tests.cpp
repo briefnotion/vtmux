@@ -686,17 +686,17 @@ int main() {
         CHECK_EQ(e.take_reply(), std::string("\x1b[?1;2c"));
         CHECK(!e.sixel());
 
-        // and it can: feature 4 in the device attributes (and DECID), and the colour and picture questions are answered
+        // and it can: features 3 (ReGIS) and 4 (Sixel) in the device attributes (and DECID), and the colour and picture questions are answered
         e.set_graphics(10, 20, true);
         CHECK(e.sixel() && e.cell_pixel_width() == 10 && e.cell_pixel_height() == 20);
         e.feed("\x1b[c");
-        CHECK_EQ(e.take_reply(), std::string("\x1b[?1;2;4c"));
+        CHECK_EQ(e.take_reply(), std::string("\x1b[?1;2;3;4c"));
         e.feed("\x1b[0c");
-        CHECK_EQ(e.take_reply(), std::string("\x1b[?1;2;4c"));
+        CHECK_EQ(e.take_reply(), std::string("\x1b[?1;2;3;4c"));
         e.feed("\x1b[1c");                                                      // a different question: not answered as this one
         CHECK_EQ(e.take_reply(), std::string(""));
         e.feed("\x1bZ");
-        CHECK_EQ(e.take_reply(), std::string("\x1b[?1;2;4c"));
+        CHECK_EQ(e.take_reply(), std::string("\x1b[?1;2;3;4c"));
         e.feed("\x1b[?1;1;0S");
         CHECK_EQ(e.take_reply(), std::string("\x1b[?1;0;256S"));
         e.feed("\x1b[?2;1;0S");
@@ -705,8 +705,10 @@ int main() {
         CHECK_EQ(e.take_reply(), std::string("\x1b[?1;0;256S\x1b[?2;0;4096;4096S\x1b[?1;0;256S"));
         e.feed("\x1b[?1;3;512S");                                               // setting it: refused
         CHECK_EQ(e.take_reply(), std::string("\x1b[?1;3S"));
-        e.feed("\x1b[?3;1;0S");                                                 // ReGIS: not ours
-        CHECK_EQ(e.take_reply(), std::string("\x1b[?3;1S"));
+        e.feed("\x1b[?3;1;0S");                                                 // ReGIS: the same size as Sixel
+        CHECK_EQ(e.take_reply(), std::string("\x1b[?3;0;4096;4096S"));
+        e.feed("\x1b[?4;1;0S");                                                 // an item that is not ours
+        CHECK_EQ(e.take_reply(), std::string("\x1b[?4;1S"));
         e.feed("\x1b[?1;9S");                                                   // not an action
         CHECK_EQ(e.take_reply(), std::string("\x1b[?1;2S"));
 

@@ -72,10 +72,12 @@ cursor se dibuja cuando una consola ha aterrizado. Todo se mide con el reloj, as
   Tu programa de terminal puede tener también su propio interruptor para esto.
 - Pegar pasa como un pegado (con paréntesis, si el programa lo pidió).
 
-## Imágenes (Sixel)
+## Imágenes (Sixel y ReGIS)
 
 Si tu terminal puede dibujar imágenes Sixel, los programas de una consola pueden dibujarlas como lo harían en el propio terminal, y las imágenes se
 comportan como texto. (Se ha probado con Windows Terminal; cualquier terminal que responda a las dos preguntas de abajo debería servir.)
+
+Los programas que dibujan con **ReGIS**, el lenguaje de gráficos vectoriales de DEC (como [vtweather](https://github.com/briefnotion/vtweather) y [vtshow](https://github.com/briefnotion/vtshow), que lo prefieren cuando se les dice que está), también funcionan: vtmux lee el ReGIS que envían y lo dibuja en los mismos trozos de imagen que el Sixel, así que se ve en cualquier terminal que pueda mostrar Sixel, y se desplaza, se borra, se funde y se desliza igual que una imagen Sixel. Se entiende el núcleo de ReGIS (posición, vectores, círculos y arcos, rellenos, modos de escritura y mapa de colores); el texto, los caracteres cargados y los macrográficos se saltan sin daño. Un terminal que solo dibuje ReGIS y no Sixel no recibe imágenes.
 
 Al arrancar, vtmux pregunta a tu terminal dos cosas: si puede dibujar Sixel y cuántos píxeles mide una celda de carácter. Quien pregunta es
 [vtpen](https://github.com/briefnotion/vtpen), antes de que vtmux se haga con la pantalla; tarda un momento, como mucho un segundo si el terminal nunca
@@ -146,7 +148,7 @@ les pase a las celdas; el pintor entrega los trozos a vtscreen como píxeles (`P
 - Sin separar y volver a conectar (no hay servidor), sin paneles divididos, sin modo de copia (el historial se puede mirar, no seleccionar), sin comandos de ratón, sin archivo de configuración.
 - No admitido por el emulador: líneas de doble ancho y de doble alto (`ESC # 3` a `6`; se ignoran), signos combinantes (se
   descartan). El cambio de 80/132 columnas (DECCOLM) funciona dentro del panel: véase más abajo.
-- Imágenes: no se dibuja nada en su lugar para un terminal que no puede mostrar Sixel, no se entiende ningún otro lenguaje gráfico (ReGIS), y el tamaño de una celda se pregunta solo una vez, al arrancar.
+- Imágenes: no se dibuja nada en su lugar para un terminal que no puede mostrar Sixel, de ReGIS solo se entiende el núcleo (ni texto, ni caracteres cargados, ni macrográficos) y un terminal con solo ReGIS no recibe imágenes, y el tamaño de una celda se pregunta solo una vez, al arrancar.
 
 ## Pruebas
 

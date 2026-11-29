@@ -648,6 +648,236 @@ int main() {
         CHECK(is(e, 0, 0, 0, 0));
     }
 
+    // ---- ReGIS (ESC P p ... ST): drawn on the same pieces; a cell is 10 x 20 pixels here
+    {
+        auto pixel = [&](const Emulator& e, int px, int py) {                      // the pixel of the screen at (px, py), as the pieces show it
+            const Tile tl = e.picture_tile(py / CH, px / CW);
+            vtscreen::Pixel none;
+            if (tl.empty()) return none;
+            const auto r = e.picture(tl.image);
+            if (!r) return none;
+            const int x = tl.col * CW + px % CW, y = tl.row * CH + py % CH;
+            return r->inside(x, y) ? r->at(x, y) : none;
+        };
+        const std::string white = "S(M1(AH120L100S0))W(I1)";
+        auto regis = [](const std::string& body, const std::string& mode = "1") { return "\x1bP" + mode + "p" + body + "\x1b\\"; };
+
+        // a line: the cells it crosses get pieces with its pixels, and no others do; the text cursor is where it was
+        {
+            Emulator e = make(8, 20);
+            e.feed(at(3, 7));
+            e.feed(regis(white + "P[5,5]V[35,5]"));
+            CHECK(count_tiles(e) == 4);
+            for (int c = 0; c < 4; c++) CHECK(!tile(e, 0, c).empty());
+            CHECK(tile(e, 0, 4).empty() && tile(e, 1, 0).empty());
+            for (int x = 5; x <= 35; x++) CHECK(pixel(e, x, 5).a == 255 && pixel(e, x, 5).r > 250);
+            CHECK(pixel(e, 4, 5).a == 0 && pixel(e, 36, 5).a == 0 && pixel(e, 20, 6).a == 0);
+            CHECK(e.cursor().row == 3 && e.cursor().col == 7);
+            CHECK(e.picture_count() == 1);
+            // the same again: nothing changes, not even the picture (no new one is kept)
+            const Tile before = tile(e, 0, 2);
+            e.feed(regis(white + "P[5,5]V[35,5]"));
+            CHECK(e.picture_count() == 1 && tile(e, 0, 2) == before && count_tiles(e) == 4);
+            // a longer one: only the cells that change get new pieces; the others keep theirs
+            e.feed(regis(white + "P[5,5]V[55,5]"));
+            CHECK(tile(e, 0, 0).image == before.image && tile(e, 0, 2).image == before.image);      // cells 0 to 2 are as they were
+            CHECK(tile(e, 0, 3).image != before.image);                                              // cell 3 got more of the line
+            CHECK(count_tiles(e) == 6 && pixel(e, 55, 5).a == 255 && pixel(e, 36, 5).a == 255);
+            CHECK(e.picture_count() == 2);
+            Tile unchanged = tile(e, 0, 1);
+            CHECK(unchanged.image == before.image);                              // the first cells still point at the first picture
+            CHECK(tile(e, 0, 4).image != before.image && tile(e, 0, 5).image != before.image);
+        }
+        // a letter written over a cell takes its pixels; drawing again brings them back, in that cell only
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis(white + "P[0,5]V[199,5]"));
+            CHECK(count_tiles(e) == 20);
+            e.feed(at(0, 3) + "x");
+            CHECK(tile(e, 0, 3).empty() && count_tiles(e) == 19);
+            const Tile kept = tile(e, 0, 5);
+            e.feed(regis(white + "P[0,5]V[199,5]"));
+            CHECK(count_tiles(e) == 20 && !tile(e, 0, 3).empty());
+            CHECK(tile(e, 0, 5) == kept);                                          // the cells that were not wiped did not change
+            CHECK(tile(e, 0, 3).image != kept.image);
+        }
+        // erasing: W(E) takes pixels off, a cell with none left has no piece, S(E) takes everything
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis(white + "P[0,5]V[39,5]W(E)P[0,5]V[19,5]"));
+            CHECK(pixel(e, 5, 5).a == 0 && pixel(e, 19, 5).a == 0 && pixel(e, 25, 5).a == 255);
+            CHECK(tile(e, 0, 0).empty() && tile(e, 0, 1).empty() && !tile(e, 0, 2).empty() && count_tiles(e) == 2);
+            e.feed(regis(white + "P[0,60]V[10,60]"));
+            CHECK(count_tiles(e) == 4);                                              // two more, in the cells at x 0 and 10
+            e.feed(regis("S(E)"));
+            CHECK(count_tiles(e) == 0 && !e.has_pictures());
+            e.feed(regis(white + "P[0,60]V[10,60]S(E)P[0,100]V[10,100]"));         // what is drawn after the S(E) stays
+            CHECK(count_tiles(e) == 2 && pixel(e, 5, 100).a == 255 && pixel(e, 5, 60).a == 0);
+            // it takes a Sixel picture too: they are one graphics screen
+            Emulator s = make(8, 20);
+            s.feed(sixel(30, 20, "0;0"));
+            CHECK(count_tiles(s) == 3);
+            s.feed(regis("S(E)"));
+            CHECK(count_tiles(s) == 0);
+        }
+        // drawing over a Sixel picture keeps the picture's pixels (what is not drawn on or erased); erasing makes holes in it
+        {
+            Emulator e = make(8, 20);
+            e.feed(at(0, 0) + sixel(30, 20, "0;0"));                                // opaque: black pixels (register 0), 3 cells
+            const vtscreen::Pixel black = pixel(e, 15, 10);
+            CHECK(black.a == 255 && black.r == 0);
+            e.feed(regis(white + "P[0,10]V[29,10]"));
+            CHECK(pixel(e, 5, 10).r > 250 && pixel(e, 5, 11).a == 255 && pixel(e, 5, 11).r == 0 && count_tiles(e) == 3);
+            e.feed(regis("W(E)P[10,0]V[19,19]"));                                   // erase a diagonal: holes in the middle cell
+            CHECK(pixel(e, 15, 10).a == 0 && pixel(e, 15, 5).a == 255 && pixel(e, 15, 5).r == 0 && !tile(e, 0, 1).empty());
+        }
+        // it scrolls with the text and goes into the scrollback
+        {
+            Emulator e = make(4, 20, 50);
+            e.feed(regis(white + "P[5,5]V[35,5]"));
+            e.feed(at(3, 0) + "\n\n");
+            CHECK(count_tiles(e) == 0 && history_tiles(e) == 4);                     // the four pieces went into the history
+        }
+        // the alternate screen has its own
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis(white + "P[0,5]V[19,5]"));
+            e.feed("\x1b[?1049h");
+            CHECK(count_tiles(e) == 0);
+            e.feed(regis(white + "P[0,25]V[19,25]"));
+            CHECK(count_tiles(e) == 2 && !tile(e, 1, 0).empty() && tile(e, 0, 0).empty());
+            e.feed("\x1b[?1049l");
+            CHECK(count_tiles(e) == 2 && !tile(e, 0, 0).empty() && tile(e, 1, 0).empty());
+        }
+        // the state goes on with 0p and starts over with 1p
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis(white + "P[100,40]", "1"));
+            e.feed(regis("V[110,40]", "0"));
+            CHECK(pixel(e, 105, 40).a == 255);
+            e.feed(regis("V[120,40]", "1"));                                         // from 0,0 now
+            CHECK(pixel(e, 60, 20).a == 255 && pixel(e, 115, 40).a == 0);
+            e.feed(regis("W(E)", "2"));
+            e.feed(regis("P[0,0]V[]", "2"));
+            CHECK(pixel(e, 0, 0).a == 0);                                            // still erasing
+            e.feed("\x1b" "c");                                                      // a reset starts the state over too
+            CHECK(count_tiles(e) == 0);
+            e.feed(regis("P[0,0]V[]", "0"));
+            CHECK(pixel(e, 0, 0).a == 255);
+        }
+        // off the screen, huge, broken: nothing happens (and nothing is slow)
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis("P[-500,-500]V[-400,-400]P[1000,1000]V[2000,2000]"));
+            CHECK(count_tiles(e) == 0);
+            e.feed(regis(white + "P[0,0]V[999999999,999999999]C[999999999,5]F(C[99999,5])"));
+            CHECK(count_tiles(e) > 0);
+            e.feed(regis("W(I1P[0,0]V[5,5"));
+            e.feed("\x1bP1pP[0,0]V[5,5]");                                            // never ended: nothing yet
+            e.feed("x");
+            CHECK(true);
+        }
+        // when the pane changes size the drawing area follows it
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis(white + "P[0,0]V[199,159]"));
+            CHECK(pixel(e, 199, 159).a == 255);
+            e.resize(4, 10);
+            e.feed(regis(white + "P[0,0]V[99,79]"));
+            CHECK(pixel(e, 99, 79).a == 255);
+            e.feed(regis(white + "P[0,0]V[199,159]"));                               // the old corner is off the pane now: cut
+            CHECK(pixel(e, 50, 40).a == 255);
+            e.resize(10, 30);
+            e.feed(regis(white + "P[0,0]V[299,199]"));
+            CHECK(pixel(e, 299, 199).a == 255);
+        }
+        // pictures off (the real terminal cannot show them): ReGIS is discarded, and not advertised
+        {
+            Emulator e(8, 20, 10);
+            e.set_graphics(CW, CH, false);
+            e.feed(regis(white + "P[0,5]V[19,5]"));
+            CHECK(count_tiles(e) == 0 && e.picture_count() == 0);
+            Emulator f(8, 20, 10);                                                    // the cell size is not known
+            f.set_graphics(0, 0, true);
+            f.feed(regis(white + "P[0,5]V[19,5]"));
+            CHECK(count_tiles(f) == 0);
+            // and a string of another kind is skipped as before
+            Emulator g = make(8, 20);
+            g.feed("\x1bP$qm\x1b\\" "\x1bP1;1|17/17\x1b\\");
+            CHECK(count_tiles(g) == 0);
+        }
+        // an erase in a string of its own takes the piece off a cell that had one, and the cell is marked to be drawn again
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis(white + "P[0,25]V[19,25]"));
+            CHECK(count_tiles(e) == 2 && e.picture_bytes() == (size_t)(2 * CW * CH * 4));       // one picture, two cells wide: 20 x 20 pixels, 4 bytes each
+            e.clear_dirty();
+            e.feed(regis("W(E)P[0,25]V[9,25]"));
+            CHECK(tile(e, 1, 0).empty() && !tile(e, 1, 1).empty() && count_tiles(e) == 1);
+            CHECK(e.row_dirty(1) && !e.row_dirty(0) && !e.row_dirty(2));
+            e.clear_dirty();
+            e.feed(regis("W(E)P[10,25]V[19,25]"));
+            CHECK(count_tiles(e) == 0 && e.row_dirty(1));
+            e.clear_dirty();
+            e.feed(regis(white + "P[0,5]V[199,5]P[0,65]V[199,65]"));                              // two rows of cells, and nothing between them
+            CHECK(e.row_dirty(0) && !e.row_dirty(1) && !e.row_dirty(2) && e.row_dirty(3) && !e.row_dirty(4));
+        }
+        // the layer is the pane in pixels but no more than 4096 by 4096
+        {
+            Emulator e = make(8, 500);                                                         // 5000 pixels wide
+            e.feed(regis(white + "P[4000,5]V[4090,5]P[4200,5]V[4300,5]"));
+            CHECK(!tile(e, 0, 400).empty() && tile(e, 0, 420).empty());
+            Emulator f = make(300, 20);                                                        // 6000 pixels tall
+            f.feed(regis(white + "P[5,4000]V[5,4090]P[5,4200]V[5,4300]"));
+            CHECK(!tile(f, 200, 0).empty() && tile(f, 210, 0).empty());
+        }
+        // what a drawing takes of the budget is the pixels of the picture it made; one too big for the budget is not kept
+        {
+            Emulator e = make(8, 20);
+            e.set_picture_budget(1000);
+            e.feed(regis(white + "P[0,5]V[19,5]"));                                             // 20 x 20 pixels: 1600 bytes
+            CHECK(count_tiles(e) == 0 && e.picture_count() == 0);
+            e.set_picture_budget(1600);
+            e.feed(regis(white + "P[0,5]V[19,5]"));
+            CHECK(count_tiles(e) == 2 && e.picture_bytes() == 1600);
+            e.set_picture_budget(2000);
+            e.feed(regis(white + "P[20,5]V[39,5]"));                                            // the first goes to make room for the second
+            CHECK(e.picture_bytes() <= 2000 && !tile(e, 0, 2).empty());
+        }
+        // a copy of the emulator has its own ReGIS state, and so has one that is assigned to
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis(white + "P[100,40]"));
+            Emulator g = make(8, 20);
+            g = e;
+            e.feed(regis("P[0,0]", "0"));
+            g.feed(regis("V[110,40]", "0"));
+            CHECK(pixel(g, 105, 40).a == 255 && count_tiles(e) == 0);
+            Emulator h = make(8, 20);
+            h = std::move(g);
+            CHECK(pixel(h, 105, 40).a == 255);
+        }
+        // a copy of the emulator has its own ReGIS state
+        {
+            Emulator e = make(8, 20);
+            e.feed(regis(white + "P[100,40]"));
+            Emulator f = e;
+            e.feed(regis("P[0,0]", "0"));
+            f.feed(regis("V[110,40]", "0"));
+            CHECK(pixel(f, 105, 40).a == 255 && count_tiles(e) == 0);
+        }
+        // many animation frames of the same drawing do not pile up pictures: what changes is replaced, what does not is not made again
+        {
+            Emulator e = make(8, 20);
+            e.set_picture_budget(1 << 20);
+            for (int frame = 0; frame < 200; frame++) {
+                e.feed(regis(white + "P[10,10]V[" + std::to_string(20 + frame % 150) + ",90]"));
+                e.feed(regis("W(E)P[10,10]V[" + std::to_string(20 + frame % 150) + ",90]W(V)"));
+            }
+            CHECK(e.picture_bytes() <= (size_t)(1 << 20));
+        }
+    }
+
     // ---- the oracle: a random stream into an emulator with pictures and one with letters
     {
         std::mt19937 rng(2024);

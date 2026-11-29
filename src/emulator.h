@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -67,6 +68,24 @@ struct Cursor {
     int shape = 0;                             // DECSCUSR: 0 default, 1 and 2 block, 3 and 4 underline, 5 and 6 bar (odd = blinking)
     bool operator==(const Cursor& o) const { return row == o.row && col == o.col && visible == o.visible && shape == o.shape; }
     bool operator!=(const Cursor& o) const { return !(*this == o); }
+};
+
+struct RegisSurface;                           // the ReGIS reader's state and the pixels it draws (emulator.cpp)
+
+// Holds a RegisSurface (made when the first ReGIS string comes) that is complete only in emulator.cpp; a copy of the holder is a copy of it,
+// so that an Emulator can still be copied.
+class RegisBox {
+public:
+    RegisBox();
+    ~RegisBox();
+    RegisBox(const RegisBox& other);
+    RegisBox& operator=(const RegisBox& other);
+    RegisBox(RegisBox&&) noexcept;
+    RegisBox& operator=(RegisBox&&) noexcept;
+    RegisSurface& surface();                  // made if there is none yet
+    RegisSurface* peek() const { return p_.get(); }
+private:
+    std::unique_ptr<RegisSurface> p_;
 };
 
 class Emulator : private VtParserEvents {
@@ -132,6 +151,8 @@ public:
     size_t picture_bytes() const { return pictures_.bytes(); }
     size_t picture_count() const { return pictures_.image_count(); }
     void set_picture_budget(size_t bytes) { pictures_.set_budget(bytes); }
+    // ReGIS (ESC P p ... ESC \) is read too, whenever Sixel is on: what it draws goes on the same pieces of pictures, so it scrolls with
+    // the text, a letter written over a cell wipes the cell's pixels, and it is shown wherever Sixel is.
     bool sixel_display_mode() const { return sixel_display_mode_; }                   // mode 80 (DECSDM): pictures from the top left, no scrolling
     bool sixel_cursor_right() const { return sixel_cursor_right_; }                   // mode 8452: the cursor ends right of a picture
 
@@ -206,6 +227,9 @@ private:
     void reset_tab_stops();
     char32_t translate(char32_t cp) const;
 
+    void regis_string(int mode, std::string_view data);      // ESC P mode p data ESC \ : ReGIS drawn on the pictures
+    void put_regis(RegisSurface& surface);                    // what the reader drew goes onto the pieces of the cells it fell in
+
     int rows_ = 0, cols_ = 0;
     int pane_cols_ = 0;                        // the width of the pane (cols_ is less than that while DECCOLM has the screen at 80 or 132)
     bool allow_deccolm_ = false;               // mode 40: the program allows the 80/132 column switch (as xterm needs); `reset` does not set it
@@ -219,6 +243,7 @@ private:
     std::deque<std::vector<Cell>> scrollback_;       // (pictures_ has a line of tiles for each of these)
     size_t scrollback_limit_ = 0;
     Pictures pictures_;
+    RegisBox regis_;
     bool sixel_display_mode_ = false, sixel_cursor_right_ = false;
 
     Cursor cursor_;

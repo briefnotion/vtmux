@@ -72,10 +72,12 @@ curseur n'est dessiné qu'une fois la console posée. Tout est cadencé par l'ho
   Votre programme de terminal peut aussi avoir son propre réglage pour cela.
 - Le collage passe comme un collage (avec délimiteurs, si le programme l'a demandé).
 
-## Images (Sixel)
+## Images (Sixel et ReGIS)
 
 Si ton terminal sait dessiner des images Sixel, les programmes d'une console peuvent en dessiner comme dans le terminal lui-même, et les images se
 comportent comme du texte. (Essayé avec Windows Terminal ; tout terminal qui répond aux deux questions ci-dessous devrait convenir.)
+
+Les programmes qui dessinent en **ReGIS**, le langage graphique vectoriel de DEC (comme [vtweather](https://github.com/briefnotion/vtweather) et [vtshow](https://github.com/briefnotion/vtshow), qui le préfèrent quand on leur dit qu'il est là), fonctionnent aussi : vtmux lit le ReGIS qu'ils envoient et le dessine sur les mêmes morceaux d'image que le Sixel, donc il s'affiche sur tout terminal qui sait montrer du Sixel, et il défile, s'efface, se fond et glisse exactement comme une image Sixel. Le cœur de ReGIS est compris (position, vecteurs, cercles et arcs, remplissages, modes d'écriture et table de couleurs) ; le texte, les caractères chargés et les macrographes sont sautés sans dégât. Un terminal qui ne sait que le ReGIS et pas le Sixel ne reçoit pas d'images.
 
 Au démarrage, vtmux demande deux choses à ton terminal : sait-il dessiner du Sixel, et combien de pixels mesure une cellule de caractère. C'est
 [vtpen](https://github.com/briefnotion/vtpen) qui pose la question, avant que vtmux prenne l'écran ; cela prend un instant, une seconde au plus si le terminal
@@ -145,7 +147,7 @@ arrive aux cellules ; le peintre donne les morceaux à vtscreen sous forme de pi
 - Pas de détachement ni de rattachement (il n'y a pas de serveur), pas de panneaux divisés, pas de mode copie (l'historique peut être consulté, pas sélectionné), pas de commandes à la souris, pas de fichier de configuration.
 - Non pris en charge par l'émulateur : lignes en double largeur et en double hauteur (`ESC # 3` à `6` ; elles sont ignorées), signes combinants (ils sont
   ignorés). Le basculement 80/132 colonnes (DECCOLM) fonctionne à l'intérieur du panneau : voir plus bas.
-- Images : rien n'est dessiné à la place pour un terminal qui ne sait pas montrer le Sixel, aucun autre langage graphique (ReGIS) n'est compris, et la taille d'une cellule n'est demandée qu'une fois, au démarrage.
+- Images : rien n'est dessiné à la place pour un terminal qui ne sait pas montrer le Sixel, seul le cœur du ReGIS est compris (ni texte, ni caractères chargés, ni macrographes) et un terminal qui ne sait que le ReGIS ne reçoit pas d'images, et la taille d'une cellule n'est demandée qu'une fois, au démarrage.
 
 ## Tests
 

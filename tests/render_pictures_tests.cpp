@@ -112,6 +112,60 @@ bool paints_right(PanePainter& pp, Emulator& e, Picture& pic, size_t scroll_back
 }  // namespace
 
 int main() {
+    // ---- ReGIS drawn over a Sixel picture keeps every other pixel of the picture, in every cell (pieces that are not the first too)
+    {
+        Emulator e = make(8, 30);
+        Picture p = make_pic(8, 30);
+        PanePainter pp;
+        const std::string sx = sixel(55, 65, 3);
+        e.feed(at(1, 2) + sx);                                                                              // 6 x 4 cells, from row 1, column 2
+        Raster src;
+        {
+            const size_t q = sx.find('q');
+            std::string data = sx.substr(q + 1);
+            data.resize(data.size() - 2);
+            CHECK(vtscreen::sixel_decode(data, 1, src));
+        }
+        CHECK(src.w == 55 && src.h == 65);
+        e.feed("\x1bP1pS(M1(AH120L100S0))W(I1)P[25,45]V[75,45]P[40,30]V[40,90]\x1b\\");                   // a cross over the picture, across pieces
+        CHECK(paints_right(pp, e, p));
+        int on_cross = 0, kept = 0;
+        for (int y = 0; y < 65; y++)
+            for (int x = 0; x < 55; x++) {
+                const int px = 20 + x, py = 20 + y;                                                          // the picture is at (20, 20) in the pane
+                const Tile t = e.picture_tile(py / CH, px / CW);
+                CHECK(!t.empty());
+                const auto img = e.picture(t.image);
+                const Pixel got = img->at(t.col * CW + px % CW, t.row * CH + py % CH);
+                const bool cross = (py == 45 && px >= 25 && px <= 75) || (px == 40 && py >= 30 && py <= 90);
+                if (cross) { on_cross++; CHECK(got.a == 255 && got.r > 250 && got.g > 250 && got.b > 250); }
+                else { kept++; CHECK(got == src.at(x, y)); }
+            }
+        CHECK(on_cross > 60 && kept > 3000);
+    }
+
+    // ---- ReGIS goes through the painter as Sixel does: a raster for the cells it touches, kept up to date as the drawing changes
+    {
+        Emulator e = make(8, 30);
+        Picture p = make_pic(8, 30);
+        PanePainter pp;
+        const std::string white = "\x1bP1pS(M1(AH120L100S0))W(I1)";
+        e.feed(white + "P[15,25]V[95,25]\x1b\\");
+        CHECK(paints_right(pp, e, p));
+        CHECK_EQ(p.images.size(), (size_t)1);
+        CHECK(p.images[0].row == 1 && p.images[0].col == 1 && p.images[0].raster->w == 9 * CW && p.images[0].raster->h == CH);
+        CHECK(p.images[0].raster->at(5, 5).a == 255 && p.images[0].raster->at(5, 5).r > 250);                // (20, 25) of the pane
+        e.feed(white + "P[15,45]V[95,85]\x1b\\");
+        CHECK(paints_right(pp, e, p));
+        e.feed(white + "W(E)P[15,25]V[95,25]\x1b\\");                                                         // the first line off again
+        CHECK(paints_right(pp, e, p));
+        e.feed(at(2, 3) + "x");                                                                               // a letter over a piece
+        CHECK(paints_right(pp, e, p));
+        e.feed("\x1bP1pS(E)\x1b\\");
+        CHECK(paints_right(pp, e, p));
+        CHECK(p.images.empty());
+    }
+
     // ---- no pictures: nothing is placed
     {
         Emulator e = make(6, 20);
