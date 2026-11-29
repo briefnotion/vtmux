@@ -41,10 +41,13 @@ which brings CMake and Ninja too, and `git`. From a normal prompt:
 
     git clone --recursive --shallow-submodules --depth 1 https://github.com/briefnotion/vtmux.git
     cd vtmux\build
-    m.bat
-    vtmux.exe
+    .\m.bat
+    .\vtmux.exe
 
-`m.bat` finds Visual Studio itself; `m.bat test` and `m.bat clean` work as on Linux. Each console is a Windows pseudo console (ConPTY), and
+`m.bat` finds Visual Studio itself; `m.bat test` and `m.bat clean` work as on Linux. `.\install.bat` (also in `build`) runs `m.bat` and
+copies `vtmux.exe` to `%LOCALAPPDATA%\Programs\vtmux`, and puts that folder on your own PATH (open a new terminal, then type `vtmux`);
+`install.bat DIR` installs into `DIR` instead, and `install.bat --remove` takes it away again, PATH entry included. Installing again while
+vtmux runs is fine. Each console is a Windows pseudo console (ConPTY), and
 with no command it runs `%SHELL%` if that names a program it can find (`set SHELL=bash`, say), else PowerShell (`pwsh` if it is installed,
 else Windows PowerShell), else `%ComSpec%` (cmd). Closing a console ends everything that runs on it (it is a Windows job).
 
