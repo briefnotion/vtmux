@@ -50,6 +50,17 @@ else()
 endif()
 target_link_libraries(vtmux PRIVATE Threads::Threads ${VTMUX_PTY_LIBS})
 
+# vtview: look at pictures in a terminal that can show Sixel, with zoom and pan. It is built and installed with vtmux (build/m, build/install).
+# It needs the vtpen submodule (the terminal probe) and a Unix terminal, so it is left out on Windows and when vtpen is missing.
+# "vtmux_all" is what build/m builds: vtmux, and vtview when it can be.
+add_custom_target(vtmux_all DEPENDS vtmux)
+if(NOT WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vtpen/include/vtpen_probe_posix.h")
+    add_executable(vtview tools/vtview.cpp)
+    target_include_directories(vtview PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/vtpen/include")
+    target_include_directories(vtview SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools")   # stb_image.h (not ours: its warnings are not our errors)
+    add_dependencies(vtmux_all vtview)
+endif()
+
 # Tests: every tests/*_tests.cpp names the sources it needs on a line "// sources: ../src/a.cpp ../src/b.cpp".
 # (tests/run_tests.sh builds the same files with the sanitizers.)
 option(VTMUX_TESTS "Build the test programs" ON)

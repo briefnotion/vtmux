@@ -33,6 +33,7 @@ was built.
 `./install` (also in `build`) runs `./m` and then copies `vtmux` to `~/.local/bin`, so you can type `vtmux` at any prompt (or to `/usr/local/bin`
 if you run it as root). `./install --system` puts it in `/usr/local/bin` for everyone (it asks for sudo), `./install DIR` puts it in `DIR`, and
 `./install --remove` takes it away again. If the folder is not in your `PATH` it says so and shows the line to add.
+`./m` also builds **vtview**, a picture viewer (see [vtview](#vtview-look-at-pictures)), and `./install` installs it next to `vtmux` (and `--remove` takes both away). vtview is left out on Windows and when the `vtpen` submodule is missing; vtmux itself does not need it.
 
 The same thing as `./m` by hand: `cmake -B build && cmake --build build`. `-DVTMUX_TESTS=OFF` skips building the tests.
 
@@ -140,6 +141,31 @@ When your terminal cannot draw Sixel, or you start `vtmux --no-images` (or with 
 programs are told there is no Sixel and no ReGIS, and a picture or a ReGIS string sent anyway is thrown away and takes no room. (A terminal that can draw only ReGIS and not Sixel gets no pictures: what vtmux keeps are pixels, and it shows them as Sixel.) The same is so when vtmux was built without its second
 submodule, vtpen (`git clone --recursive` brings it), which then is simply not used.
 
+## vtview: look at pictures
+
+`vtview photo.jpg other.png ...` shows pictures in a terminal that can draw Sixel, with zoom and pan. It does not need vtmux (it works in any
+terminal with Sixel, in vtmux or not), but it is built and installed with it.
+
+| Key | |
+|---|---|
+| arrows, `h` `j` `k` `l` | pan |
+| `+` `-` | zoom in, out |
+| `0` | fit the picture to the window |
+| `1` | show it at its real size |
+| `n`, space, Page Down | next picture |
+| `p`, Backspace, Page Up | the picture before |
+| `q`, Esc | quit |
+
+The bottom row shows the file, which one of how many, the picture's size and the zoom. A picture is never made bigger than it is to fit the window:
+zoom in for that. It reads PNG, JPEG, BMP, GIF (the first frame), TGA, PSD, PNM and more with [stb_image](https://github.com/nothings/stb) (public domain,
+`tools/stb_image.h`). The parts of a picture that are see-through are shown over black.
+
+Like vtmux it asks the terminal (with vtpen) whether it can draw Sixel and how big a character cell is, and says so and stops if it cannot. Every key makes a
+new picture: the visible part is cut out and scaled to the window (`src/image.h`: shrinking averages every pixel it covers, enlarging blends the four
+nearest), the colours are cut to 255 by median cut with dithering, and vtscreen writes the Sixel. A photograph filling the window is about 400 KB each
+time, which is slow over a poor ssh link. When the window is resized it asks again and fits the picture. Not done: animation, rotating, the mouse, and
+keeping the zoom from one picture to the next.
+
 ## Commands (after the colon)
 
 | command | does |
@@ -209,8 +235,9 @@ whatever happens to the cells; the painter gives the pieces to vtscreen as pixel
   (SIGWINCH), and the screen clears. A full reset (`reset`, `ESC c`), mode 40 turned off, or resizing the window brings back the whole pane.
   Without mode 40 the switch only clears the screen, so the `reset` command does not narrow anything. vttest's double width lines are not
   drawn double (see above).
+- `tools/vtview.cpp` is the picture viewer above; `src/image.h` (cutting out, scaling and colour reduction) has its own tests, `tests/image_tests.cpp`.
 - `tools/demo.py` makes a set of screenshots of vtmux from a pseudo-terminal; `tools/preview_transition.py` renders the three fades.
 
 ## Licence
 
-GNU General Public License, version 3 (see `LICENSE`). The `vtscreen` library it builds on, and `vtpen`, are MIT licensed.
+GNU General Public License, version 3 (see `LICENSE`). The `vtscreen` library it builds on, and `vtpen`, are MIT licensed. `tools/stb_image.h` is Sean Barrett's stb_image (public domain, or MIT, as its end says).

@@ -1,9 +1,9 @@
 #!/bin/sh
 # Build (or rebuild) vtmux. Run it from this directory:   ./m
-#   ./m          build vtmux (configures first if needed)
+#   ./m          build vtmux, and vtview (a picture viewer) when it can be built (configures first if needed)
 #   ./m test     build everything, including the tests, and run them
 #   ./m clean    remove what was built (this script stays)
-# The program ends up here as ./vtmux
+# The programs end up here as ./vtmux and ./vtview
 set -e
 cd "$(dirname "$0")"
 
@@ -34,7 +34,8 @@ if [ "$1" = "test" ]; then
     cmake --build . -j "$jobs"
     ctest --output-on-failure -j "$jobs"
 else
-    cmake --build . --target vtmux -j "$jobs"
+    cmake --build . --target vtmux_all -j "$jobs"
     echo
     echo "built: $(pwd)/vtmux"
+    if [ -x ./vtview ]; then echo "built: $(pwd)/vtview"; fi
 fi

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install vtmux so it can be run by name from any prompt. Run it from this directory:   ./install
-#   ./install            builds it (with ./m), then copies it to ~/.local/bin (or /usr/local/bin if you are root)
+#   ./install            builds it (with ./m), then copies it, and vtview (the picture viewer) if it was built, to ~/.local/bin (or /usr/local/bin if you are root)
 #   ./install --system   the same, but into /usr/local/bin for everyone (asks for sudo)
 #   ./install DIR        the same, into DIR
 #   ./install --remove   take it away again (from the same place the options above would choose)
@@ -33,7 +33,9 @@ as_needed() {
 }
 
 if [ "$remove" = yes ]; then
-    if [ -e "$dir/vtmux" ]; then as_needed rm -f "$dir/vtmux"; echo "removed $dir/vtmux"; else echo "nothing to remove: $dir/vtmux does not exist"; fi
+    for prog in vtmux vtview; do
+        if [ -e "$dir/$prog" ]; then as_needed rm -f "$dir/$prog"; echo "removed $dir/$prog"; elif [ "$prog" = vtmux ]; then echo "nothing to remove: $dir/vtmux does not exist"; fi
+    done
     exit 0
 fi
 
@@ -47,6 +49,14 @@ as_needed cp ./vtmux "$dir/.vtmux.new"
 as_needed chmod 755 "$dir/.vtmux.new"
 as_needed mv -f "$dir/.vtmux.new" "$dir/vtmux"
 echo "installed: $dir/vtmux"
+if [ -x ./vtview ]; then
+    as_needed cp ./vtview "$dir/.vtview.new"
+    as_needed chmod 755 "$dir/.vtview.new"
+    as_needed mv -f "$dir/.vtview.new" "$dir/vtview"
+    echo "installed: $dir/vtview"
+else
+    echo "install: vtview was not built here (it needs the vtpen submodule and a Unix terminal), so it was not installed"
+fi
 
 # can it be found by name?
 case ":$PATH:" in
