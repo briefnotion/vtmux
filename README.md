@@ -67,7 +67,10 @@ With no command the first console runs your shell (`$SHELL`; on Windows, PowerSh
 
 ## Keys
 
-In normal mode every key goes to the program in the console, untouched (Ctrl-C and Ctrl-Z too). The one key watched is `Ctrl-B`.
+In normal mode every key goes to the program in the console, untouched (Ctrl-C and Ctrl-Z too). The keys watched are `Ctrl-B`, and
+`Alt-Left` and `Alt-Right`, which switch to the previous or the next console straight away. A program that wants those two for itself
+(micro uses them for the start and end of a line) gets them after `:set alt-arrows off`. Your terminal or desktop may take them before
+vtmux sees them: Windows Terminal uses Alt and the arrows to move between its own split panes.
 
 | in command mode (after `Ctrl-B`) | does |
 |---|---|

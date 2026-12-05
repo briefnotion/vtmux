@@ -232,6 +232,15 @@ void App::handle_input(const char* data, size_t size, double now) {
     if (mode_ == Mode::Normal) {
         size_t start = 0;
         for (size_t i = 0; i < size; i++) {
+            // Alt-Left and Alt-Right (ESC [ 1 ; 3 D and C) switch consoles without the prefix; every other key is the console's
+            if (alt_arrows_ && data[i] == '\x1b' && size - i >= 6 && std::memcmp(data + i + 1, "[1;3", 4) == 0 && (data[i + 5] == 'C' || data[i + 5] == 'D')) {
+                forward(data + start, i - start);
+                const int count = (int)windows_.size();
+                switch_to((active_ + (data[i + 5] == 'C' ? 1 : count - 1)) % count, now);
+                i += 5;
+                start = i + 1;
+                continue;
+            }
             if ((unsigned char)data[i] != (unsigned char)options_.prefix) continue;
             forward(data + start, i - start);                    // what came before the prefix goes to the console
             set_mode(Mode::Command);
@@ -404,6 +413,11 @@ std::string App::run_command(const std::string& line, double now) {
             options_.void_on = true;
             return "void-color: #" + hex;
         }
+        if (w.size() >= 3 && w[1] == "alt-arrows") {
+            if (w[2] != "on" && w[2] != "off") return "alt-arrows: on or off";
+            alt_arrows_ = w[2] == "on";
+            return "alt-arrows: " + w[2];
+        }
         if (w.size() >= 3 && w[1] == "clipboard") {
             if (w[2] != "on" && w[2] != "off") return "clipboard: on or off";
             clipboard_on_ = w[2] == "on";
@@ -414,7 +428,7 @@ std::string App::run_command(const std::string& line, double now) {
             show_fps_ = w[2] == "on";
             return "fps: " + w[2];
         }
-        return "set: transition slide|dip|dissolve|crossfade   transition-ms N   void-color RRGGBB|off   fps on|off   clipboard on|off";
+        return "set: transition slide|dip|dissolve|crossfade   transition-ms N   void-color RRGGBB|off   fps on|off   clipboard on|off   alt-arrows on|off";
     }
     if (cmd == "quit" || cmd == "q" || cmd == "exit") { done_ = true; return ""; }
     if (cmd == "help") { help_scroll_ = 0; set_mode(Mode::Help); return ""; }
@@ -430,6 +444,7 @@ struct HelpItem { int kind; const char* key; const char* text; };       // kind:
 const HelpItem HELP[] = {
     {1, "", "In normal mode every key goes to the console, except:"},
     {2, "Ctrl-B", "Command mode: the bar turns amber and the keys below work"},
+    {2, "Alt \xE2\x86\x90 \xE2\x86\x92", "The previous or next console, without Ctrl-B"},
     {0, "", ""},
     {1, "", "In command mode"},
     {2, "\xE2\x86\x90 \xE2\x86\x92", "The previous or next console. Stay in command mode to keep flipping; from the last, Right goes all the way back to the first"},
@@ -452,6 +467,7 @@ const HelpItem HELP[] = {
     {2, "set void-color RRGGBB", "The colour of the empty space while a console is opening or closing (or off)"},
     {2, "set fps on|off", "Show the frame rate on the bar"},
     {2, "set clipboard on|off", "Let programs (micro, vim ...) copy to your clipboard with OSC 52 (on by default)"},
+    {2, "set alt-arrows on|off", "Alt-Left and Alt-Right switch consoles (on by default); off gives them back to the program"},
     {2, "help", "This card"},
     {2, "quit", "Close everything and leave"},
 };

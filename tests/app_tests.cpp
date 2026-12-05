@@ -563,6 +563,35 @@ int main() {
         CHECK(app.mode() == Mode::Command);                         // Escape in the command line goes back to command mode
     }
 
+    // ---- Alt-Left and Alt-Right switch consoles from normal mode, round the ends; set alt-arrows off gives them to the program
+    {
+        App app(10, 60, options());
+        CHECK(app.start(error));
+        app.run_command("new b", g_now);
+        app.run_command("new c", g_now);
+        CHECK_EQ(app.active_index(), 2);
+        type(app, "\x1b[1;3D");
+        CHECK_EQ(app.active_index(), 1);
+        CHECK(app.mode() == Mode::Normal);
+        type(app, "\x1b[1;3C\x1b[1;3C");                           // two in one chunk, the second round the end
+        CHECK_EQ(app.active_index(), 0);
+        type(app, "\x1b[1;3D");
+        CHECK_EQ(app.active_index(), 2);
+        type(app, "\x1b[1;3D\x02");                                 // and the prefix still works after one
+        CHECK_EQ(app.active_index(), 1);
+        CHECK(app.mode() == Mode::Command);
+        type(app, "\r");
+        type(app, "\x1b[1;5D\x1b[D");                               // Ctrl-Left and Left are the console's
+        CHECK_EQ(app.active_index(), 1);
+        CHECK(app.run_command("set alt-arrows off", g_now) == "alt-arrows: off");
+        type(app, "\x1b[1;3D");
+        CHECK_EQ(app.active_index(), 1);
+        CHECK(app.run_command("set alt-arrows maybe", g_now).find("on or off") != std::string::npos);
+        CHECK(app.run_command("set alt-arrows on", g_now) == "alt-arrows: on");
+        type(app, "\x1b[1;3D");
+        CHECK_EQ(app.active_index(), 0);
+    }
+
     // ---- the command line
     {
         App app(10, 60, options());

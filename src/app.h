@@ -17,7 +17,7 @@
 namespace vtmux {
 
 enum class Mode {
-    Normal,           // the keys go to the console
+    Normal,           // the keys go to the console (but the prefix, and Alt-Left and Alt-Right)
     Command,          // after the prefix key: arrows switch consoles, : starts a command, Esc goes back
     CommandLine,      // typing a command after the colon
     Help,             // the help card is over the console; arrows scroll it, Enter or Space closes it
@@ -146,6 +146,7 @@ private:
     vtscreen::Picture card_pic_;                 // the screen with the help card over it
     bool show_fps_ = false;                      // the frame rate on the bar (set fps on)
     bool clipboard_on_ = true;                   // programs may set the clipboard (set clipboard on|off)
+    bool alt_arrows_ = true;                     // Alt-Left and Alt-Right switch consoles (set alt-arrows on|off)
     double fps_ = 0;
     int fps_frames_ = 0;
     double fps_since_ = -1;
