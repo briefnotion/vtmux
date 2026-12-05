@@ -42,7 +42,15 @@ With no command the first console runs your shell (`$SHELL`). Programs inside ru
 
 ## Keys (the cyberdeck)
 
-In normal mode every key goes to the program in the console, untouched (Ctrl-C and Ctrl-Z too). The one key the system watches is `Ctrl-B`.
+In normal mode every key goes to the program in the console, untouched (Ctrl-C and Ctrl-Z too). The keys the system watches are `Ctrl-B` and
+`Alt` with the arrows:
+
+- `Alt-Left`, `Alt-Right` jack straight into the previous or the next console.
+- `Alt-Up`, `Alt-Down` dive back through the console's history a line at a time, as the arrows do in command mode; typing surfaces to the live
+  screen. A full-screen program (vim, micro, less) keeps these two for itself.
+
+A program that wants all four (micro uses `Alt-Left` and `Alt-Right` for the start and end of a line) gets them after `:set alt-arrows off`.
+Your terminal or desktop may intercept them before vtmux does: Windows Terminal uses Alt and the arrows to move between its own split panes.
 
 | in command mode (after `Ctrl-B`) | does |
 |---|---|
@@ -121,6 +129,7 @@ submodule, vtpen (`git clone --recursive` brings it), which then is simply not u
 | `set transition slide\|dip\|dissolve\|crossfade` | how the switch looks: `slide` (the default) slides the screens along side by side, passing the ones between; `dip` fades the old screen to dark and the new one up; `dissolve` changes cell by cell; `crossfade` mixes the colours as vtshow does. (`set fade` still works) |
 | `set transition-ms N` | how long one step takes, 0 to 5000 (default 1000; 0 switches at once, zero latency). A slide over several consoles takes a little longer, up to twice as long |
 | `set void-color RRGGBB\|off` | the colour of the empty space while a console is opening or closing (default `101220`; `off` leaves it the terminal's own background) |
+| `set alt-arrows on\|off` | whether `Alt` with the arrows switches consoles and scrolls, or goes through to the program (see Keys; default on) |
 | `set clipboard on\|off` | whether programs may set your clipboard (OSC 52, see Copy and paste; default on) |
 | `set fps on\|off` | show the measured frame rate on the bar (off by default). `--fps N` sets the most frames a second (default 60) |
 | `quit` | close everything and disconnect |

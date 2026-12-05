@@ -42,6 +42,11 @@ bool Session::publish(vtscreen::Picture& pic, bool show_cursor, const Theme& the
     return painter_.paint(emulator_, pic, show_cursor && scroll_back_ == 0, theme, scroll_back_) > 0;
 }
 
+bool Session::alt_screen() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return emulator_.alt_screen();
+}
+
 size_t Session::scroll_by(long lines, size_t* history) {
     std::lock_guard<std::mutex> lock(mutex_);
     const size_t total = emulator_.scrollback_size();

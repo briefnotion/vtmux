@@ -15,6 +15,8 @@ checklist (its VT100/VT102/VT52 quirks were hard won). The screen layer is vtscr
     command mode       the bar changes colour and says what keys do:
                        COMMAND  <- -> switch   : command   1-9 go to   Esc back          (or the line being typed: ":new")
 
+In normal mode `Alt-Left` and `Alt-Right` switch consoles, and `Alt-Up` and `Alt-Down` scroll the history a line (not in full-screen programs).
+
 Command mode keys:
 
 | key | does |
@@ -34,7 +36,7 @@ Commands (after `:`):
 | `next`, `prev`, `goto N` | switch, with the transition |
 | `rename NAME` | name this console |
 | `list` | show the consoles on the bar for a moment |
-| `set transition slide\|dip\|dissolve\|crossfade`, `set transition-ms N`, `set void-color RRGGBB\|off`, `set fps on\|off`, `set clipboard on\|off` | how, and how long, the switch looks; the frame rate on the bar |
+| `set transition slide\|dip\|dissolve\|crossfade`, `set transition-ms N`, `set void-color RRGGBB\|off`, `set fps on\|off`, `set clipboard on\|off`, `set alt-arrows on\|off` | how, and how long, the switch looks; the frame rate on the bar |
 | `quit` | close everything and leave |
 | `help` | a card over the middle of the screen (about 2/3, at most 90 wide) listing the keys and commands; the console runs on underneath; arrows scroll, Enter/Space/Esc/q close (mode `Help`) |
 
@@ -76,7 +78,10 @@ A console that ends by itself (the shell exits) closes. Closing the last one lea
 ## Input
 
 Normal mode passes the bytes straight to the active console's pty, untouched, so every program sees exactly the keys you typed.
-The only byte watched is the prefix, Ctrl-B (0x02). Command mode parses the bytes into keys (`KeyParser`).
+It watches for the prefix, Ctrl-B (0x02), and for Alt with an arrow (`ESC [ 1 ; 3 A` to `D`): left and right switch consoles, up and down
+scroll the history through the same `scroll_by` command mode uses. On the alternate screen up and down are left for the program, and
+`set alt-arrows off` leaves all four. The sequence is matched within one read; split across two it goes to the program. Command mode
+parses the bytes into keys (`KeyParser`).
 
 Because the bytes pass straight through, the real terminal must send keys the way the program inside expects (application cursor
 keys, bracketed paste, mouse). So whenever the active console, or its modes, change, vtmux mirrors that console's input modes onto

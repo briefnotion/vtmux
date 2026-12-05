@@ -2,7 +2,7 @@
 //
 //   vtmux [--transition slide|dip|dissolve|crossfade] [--transition-ms N] [--no-color] [--fps N] [-- command args ...]
 //
-// With no command the first console runs your shell. Alt-Left and Alt-Right switch consoles. Ctrl-B starts command mode (the bar changes colour): the arrow keys switch
+// With no command the first console runs your shell. Alt-Left and Alt-Right switch consoles, Alt-Up and Alt-Down scroll. Ctrl-B starts command mode (the bar changes colour): the arrow keys switch
 // consoles, a colon starts a command (new, close, goto, rename, list, set, quit, help), Esc goes back.
 #ifdef _WIN32
 #include <io.h>
@@ -39,6 +39,7 @@ namespace {
 void usage() {
     std::printf("vtmux [--transition slide|dip|dissolve|crossfade] [--transition-ms N] [--no-color] [--no-images] [--fps N] [-- command args ...]\n"
                 "  Alt-Left, Alt-Right  the previous, the next console\n"
+                "  Alt-Up, Alt-Down     look back through the history\n"
                 "  Ctrl-B     command mode: arrows switch consoles, a colon starts a command, Esc goes back\n"
                 "  commands   new [name] [-- command], close, next, prev, goto N, rename NAME, list, set transition|transition-ms|fps, quit, help\n");
 }

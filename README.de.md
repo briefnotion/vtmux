@@ -41,7 +41,16 @@ Ohne Befehl führt die erste Konsole deine Shell (`$SHELL`) aus. Programme darin
 
 ## Tasten
 
-Im Normalmodus geht jede Taste unverändert an das Programm in der Konsole (auch Ctrl-C und Ctrl-Z). Die einzige beobachtete Taste ist `Ctrl-B`.
+Im Normalmodus geht jede Taste unverändert an das Programm in der Konsole (auch Ctrl-C und Ctrl-Z). Beobachtet werden nur `Ctrl-B` und
+`Alt` mit den Pfeiltasten:
+
+- `Alt-Left`, `Alt-Right` wechseln sofort zur vorherigen oder nächsten Konsole.
+- `Alt-Up`, `Alt-Down` blättern zeilenweise im Verlauf der Konsole zurück, wie die Pfeiltasten im Befehlsmodus; Tippen kehrt zum
+  Live-Bildschirm zurück. Ein Vollbildprogramm (vim, micro, less) behält diese beiden für sich.
+
+Ein Programm, das alle vier haben will (micro nutzt `Alt-Left` und `Alt-Right` für Zeilenanfang und Zeilenende), bekommt sie nach
+`:set alt-arrows off`. Dein Terminal oder Desktop kann sie abfangen, bevor vtmux sie sieht: Windows Terminal wechselt mit Alt und den
+Pfeiltasten zwischen seinen eigenen geteilten Bereichen.
 
 | im Befehlsmodus (nach `Ctrl-B`) | bewirkt |
 |---|---|
@@ -122,6 +131,7 @@ zweites Submodul vtpen gebaut wurde (`git clone --recursive` bringt es mit), das
 | `set transition slide\|dip\|dissolve\|crossfade` | wie der Wechsel aussieht: `slide` (Standard) lässt die Bildschirme nebeneinander entlanggleiten und die dazwischen vorbeiziehen; `dip` blendet den alten Bildschirm ins Dunkle ab und den neuen herauf; `dissolve` wechselt Zelle für Zelle; `crossfade` mischt die Farben wie vtshow. (`set fade` funktioniert weiterhin) |
 | `set transition-ms N` | wie lange ein Schritt dauert, 0 bis 5000 (Standard 1000; 0 wechselt sofort). Ein Gleiten über mehrere Konsolen dauert etwas länger, bis zum Doppelten |
 | `set void-color RRGGBB\|off` | die Farbe des leeren Raums, während eine Konsole geöffnet oder geschlossen wird (Standard `101220`; `off` lässt den eigenen Hintergrund des Terminals) |
+| `set alt-arrows on\|off` | ob `Alt` mit den Pfeiltasten Konsolen wechselt und im Verlauf blättert oder an das Programm geht (siehe Tasten; Standard an) |
 | `set clipboard on\|off` | ob Programme deine Zwischenablage setzen dürfen (OSC 52, siehe Kopieren und Einfügen; Standard an) |
 | `set fps on\|off` | die gemessene Bildrate in der Leiste anzeigen (Standard aus). `--fps N` legt die höchste Bildrate fest (Standard 60) |
 | `quit` | alles schließen und beenden |

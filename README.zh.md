@@ -41,7 +41,14 @@ Linux，支持 C++17 的 `g++`，`cmake` 3.16 或更新版本，`git`：
 
 ## 按键
 
-在普通模式下，每个按键都原样交给控制台里的程序（Ctrl-C 和 Ctrl-Z 也一样）。唯一被监视的按键是 `Ctrl-B`。
+在普通模式下，每个按键都原样交给控制台里的程序（Ctrl-C 和 Ctrl-Z 也一样）。被监视的按键只有 `Ctrl-B`，以及
+`Alt` 加方向键：
+
+- `Alt-Left`、`Alt-Right`：直接切换到上一个或下一个控制台。
+- `Alt-Up`、`Alt-Down`：像命令模式里的方向键一样，逐行回看控制台的历史记录；打字即回到实时画面。全屏程序（vim、micro、less）里，这两个键仍交给程序。
+
+需要全部四个键的程序（micro 用 `Alt-Left` 和 `Alt-Right` 跳到行首和行尾），在执行 `:set alt-arrows off` 之后就能收到。
+你的终端或桌面环境可能在 vtmux 看到之前就拦下这些键：Windows Terminal 用 Alt 加方向键在它自己的分屏窗格之间移动。
 
 | 在命令模式中（按 `Ctrl-B` 之后） | 作用 |
 |---|---|
@@ -117,6 +124,7 @@ Linux，支持 C++17 的 `g++`，`cmake` 3.16 或更新版本，`git`：
 | `set transition slide\|dip\|dissolve\|crossfade` | 切换的样子：`slide`（默认）让画面并排滑动，并让中间的画面掠过；`dip` 先把旧画面淡出到黑，再把新画面淡入；`dissolve` 逐格替换；`crossfade` 像 vtshow 那样混合颜色。（`set fade` 仍然可用） |
 | `set transition-ms N` | 一步所需的时间，0 到 5000（默认 1000；0 表示立即切换）。跨越多个控制台的滑动要长一点，最多是两倍 |
 | `set void-color RRGGBB\|off` | 控制台打开或关闭时空白区域的颜色（默认 `101220`；`off` 则保留终端自己的背景） |
+| `set alt-arrows on\|off` | `Alt` 加方向键是用来切换控制台和滚动历史，还是交给程序（见“按键”；默认开启） |
 | `set clipboard on\|off` | 程序是否可以设置你的剪贴板（OSC 52，见“复制和粘贴”；默认开启） |
 | `set fps on\|off` | 在控制栏上显示测得的帧率（默认关闭）。`--fps N` 设置每秒最多多少帧（默认 60） |
 | `quit` | 关闭所有东西并退出 |

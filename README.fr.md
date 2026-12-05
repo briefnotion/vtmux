@@ -41,7 +41,16 @@ Sans commande, la première console lance votre shell (`$SHELL`). Les programmes
 
 ## Touches
 
-En mode normal, chaque touche va au programme de la console, sans être modifiée (Ctrl-C et Ctrl-Z aussi). La seule touche surveillée est `Ctrl-B`.
+En mode normal, chaque touche va au programme de la console, sans être modifiée (Ctrl-C et Ctrl-Z aussi). Les touches surveillées sont `Ctrl-B` et
+`Alt` avec les flèches :
+
+- `Alt-Left`, `Alt-Right` passent directement à la console précédente ou suivante.
+- `Alt-Up`, `Alt-Down` remontent dans l'historique de la console, une ligne à la fois, comme les flèches en mode commande ; taper ramène à
+  l'écran en direct. Un programme plein écran (vim, micro, less) garde ces deux-là pour lui.
+
+Un programme qui veut les quatre (micro utilise `Alt-Left` et `Alt-Right` pour le début et la fin de ligne) les reçoit après
+`:set alt-arrows off`. Votre terminal ou votre bureau peuvent les prendre avant que vtmux ne les voie : Windows Terminal utilise Alt et les
+flèches pour passer d'un de ses volets à l'autre.
 
 | en mode commande (après `Ctrl-B`) | fait |
 |---|---|
@@ -121,6 +130,7 @@ compilé sans son second sous-module, vtpen (`git clone --recursive` l'apporte),
 | `set transition slide\|dip\|dissolve\|crossfade` | l'aspect du changement : `slide` (par défaut) fait glisser les écrans côte à côte en faisant défiler ceux du milieu ; `dip` fond l'ancien écran vers le noir puis fait remonter le nouveau ; `dissolve` change cellule par cellule ; `crossfade` mélange les couleurs comme le fait vtshow. (`set fade` fonctionne toujours) |
 | `set transition-ms N` | la durée d'un temps, de 0 à 5000 (1000 par défaut ; 0 change instantanément). Un glissement par-dessus plusieurs consoles dure un peu plus, jusqu'au double |
 | `set void-color RRGGBB\|off` | la couleur de l'espace vide pendant l'ouverture ou la fermeture d'une console (`101220` par défaut ; `off` laisse le fond propre au terminal) |
+| `set alt-arrows on\|off` | si `Alt` avec les flèches change de console et fait défiler l'historique, ou va au programme (voir Touches ; activé par défaut) |
 | `set clipboard on\|off` | si les programmes peuvent modifier votre presse-papiers (OSC 52, voir Copier-coller ; activé par défaut) |
 | `set fps on\|off` | affiche dans la barre la fréquence d'images mesurée (désactivé par défaut). `--fps N` fixe le maximum d'images par seconde (60 par défaut) |
 | `quit` | ferme tout et quitte |

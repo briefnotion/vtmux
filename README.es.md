@@ -41,7 +41,16 @@ Sin comando, la primera consola ejecuta tu shell (`$SHELL`). Los programas de de
 
 ## Teclas
 
-En el modo normal, cada tecla va al programa de la consola, sin tocar (también Ctrl-C y Ctrl-Z). La única tecla vigilada es `Ctrl-B`.
+En el modo normal, cada tecla va al programa de la consola, sin tocar (también Ctrl-C y Ctrl-Z). Las teclas vigiladas son `Ctrl-B` y
+`Alt` con las flechas:
+
+- `Alt-Left`, `Alt-Right` pasan directamente a la consola anterior o a la siguiente.
+- `Alt-Up`, `Alt-Down` miran atrás en el historial de la consola, una línea cada vez, como las flechas en el modo de comandos; al escribir se
+  vuelve a la pantalla en vivo. Un programa de pantalla completa (vim, micro, less) se queda con estas dos.
+
+Un programa que quiera las cuatro (micro usa `Alt-Left` y `Alt-Right` para el principio y el final de la línea) las recibe después de
+`:set alt-arrows off`. Tu terminal o tu escritorio pueden quedárselas antes de que vtmux las vea: Windows Terminal usa Alt y las flechas para
+moverse entre sus propios paneles divididos.
 
 | en el modo de comandos (después de `Ctrl-B`) | hace |
 |---|---|
@@ -122,6 +131,7 @@ submódulo, vtpen (`git clone --recursive` lo trae), que entonces simplemente no
 | `set transition slide\|dip\|dissolve\|crossfade` | cómo se ve el cambio: `slide` (el predeterminado) desliza las pantallas una junto a otra, pasando las del medio; `dip` funde la pantalla anterior a oscuro y sube la nueva; `dissolve` cambia celda a celda; `crossfade` mezcla los colores como hace vtshow. (`set fade` sigue funcionando) |
 | `set transition-ms N` | cuánto dura un paso, de 0 a 5000 (por defecto 1000; 0 cambia al instante). Un deslizamiento sobre varias consolas tarda algo más, hasta el doble |
 | `set void-color RRGGBB\|off` | el color del espacio vacío mientras una consola se abre o se cierra (por defecto `101220`; `off` deja el fondo del propio terminal) |
+| `set alt-arrows on\|off` | si `Alt` con las flechas cambia de consola y se desplaza por el historial, o va al programa (véase Teclas; activado por defecto) |
 | `set clipboard on\|off` | si los programas pueden cambiar tu portapapeles (OSC 52, véase Copiar y pegar; activado por defecto) |
 | `set fps on\|off` | muestra en la barra la tasa de fotogramas medida (desactivado por defecto). `--fps N` fija el máximo de fotogramas por segundo (por defecto 60) |
 | `quit` | cierra todo y sale |

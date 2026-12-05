@@ -592,6 +592,30 @@ int main() {
         CHECK_EQ(app.active_index(), 0);
     }
 
+    // ---- Alt-Up and Alt-Down look through the history from normal mode; a program on the alternate screen gets them instead
+    {
+        App app(10, 60, options());
+        CHECK(app.start(error));
+        type(app, "i=0; while [ $i -lt 40 ]; do echo line$i; i=$((i+1)); done; echo en''d\n");
+        CHECK(expect_shows(app, "end"));
+        type(app, "\x1b[1;3A\x1b[1;3A\x1b[1;3A");
+        CHECK(app.mode() == Mode::Normal);
+        CHECK(bar(app).find("SCROLL -3/") != std::string::npos);
+        type(app, "\x1b[1;3B");
+        CHECK(bar(app).find("SCROLL -2/") != std::string::npos);
+        type(app, "\x1b[1;3B\x1b[1;3B\x1b[1;3B");                     // no further than the live screen
+        CHECK(bar(app).find("SCROLL") == std::string::npos);
+        type(app, "\x1b[1;3A");
+        type(app, " ");                                             // typing comes back
+        CHECK(bar(app).find("SCROLL") == std::string::npos);
+        type(app, "printf '\\033[?1049h\\033[Hfull'; cat -v\n");
+        CHECK(pump(app, [&] { return shows(app, "full") && !shows(app, "line39"); }));
+        type(app, "\x1b[1;3A\n");
+        CHECK(expect_shows(app, "^[[1;3A"));
+        CHECK(bar(app).find("SCROLL") == std::string::npos);
+        type(app, "\x04");
+    }
+
     // ---- the command line
     {
         App app(10, 60, options());

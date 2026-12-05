@@ -232,11 +232,17 @@ void App::handle_input(const char* data, size_t size, double now) {
     if (mode_ == Mode::Normal) {
         size_t start = 0;
         for (size_t i = 0; i < size; i++) {
-            // Alt-Left and Alt-Right (ESC [ 1 ; 3 D and C) switch consoles without the prefix; every other key is the console's
-            if (alt_arrows_ && data[i] == '\x1b' && size - i >= 6 && std::memcmp(data + i + 1, "[1;3", 4) == 0 && (data[i + 5] == 'C' || data[i + 5] == 'D')) {
-                forward(data + start, i - start);
+            // Without the prefix: Alt-Left and Alt-Right (ESC [ 1 ; 3 D and C) switch consoles, Alt-Up and Alt-Down (A and B) look through the
+            // history as the arrows do in command mode. A full-screen program (the alternate screen) keeps Alt-Up and Alt-Down.
+            if (alt_arrows_ && data[i] == '\x1b' && size - i >= 6 && std::memcmp(data + i + 1, "[1;3", 4) == 0 && data[i + 5] >= 'A' && data[i + 5] <= 'D') {
+                const char arrow = data[i + 5];
+                forward(data + start, i - start);                // (first: typing brings the live screen back)
+                start = i;
+                Session& session = *windows_[(size_t)active_].session;
                 const int count = (int)windows_.size();
-                switch_to((active_ + (data[i + 5] == 'C' ? 1 : count - 1)) % count, now);
+                if (arrow == 'C' || arrow == 'D') switch_to((active_ + (arrow == 'C' ? 1 : count - 1)) % count, now);
+                else if (!session.alt_screen()) session.scroll_by(arrow == 'A' ? 1 : -1);
+                else continue;                                   // the program's: it goes with what follows
                 i += 5;
                 start = i + 1;
                 continue;
@@ -445,6 +451,7 @@ const HelpItem HELP[] = {
     {1, "", "In normal mode every key goes to the console, except:"},
     {2, "Ctrl-B", "Command mode: the bar turns amber and the keys below work"},
     {2, "Alt \xE2\x86\x90 \xE2\x86\x92", "The previous or next console, without Ctrl-B"},
+    {2, "Alt \xE2\x86\x91 \xE2\x86\x93", "Look back through the history a line at a time; typing comes back (full-screen programs keep these two)"},
     {0, "", ""},
     {1, "", "In command mode"},
     {2, "\xE2\x86\x90 \xE2\x86\x92", "The previous or next console. Stay in command mode to keep flipping; from the last, Right goes all the way back to the first"},
@@ -467,7 +474,7 @@ const HelpItem HELP[] = {
     {2, "set void-color RRGGBB", "The colour of the empty space while a console is opening or closing (or off)"},
     {2, "set fps on|off", "Show the frame rate on the bar"},
     {2, "set clipboard on|off", "Let programs (micro, vim ...) copy to your clipboard with OSC 52 (on by default)"},
-    {2, "set alt-arrows on|off", "Alt-Left and Alt-Right switch consoles (on by default); off gives them back to the program"},
+    {2, "set alt-arrows on|off", "Alt and the arrows switch consoles and scroll (on by default); off gives them back to the program"},
     {2, "help", "This card"},
     {2, "quit", "Close everything and leave"},
 };
@@ -686,6 +693,7 @@ void App::draw_bar(vtscreen::Picture& pic, double now) {
     size_t history = 0;
     const size_t back = windows_.empty() ? 0 : windows_[(size_t)active_].session->scroll_back(&history);
     if (mode_ == Mode::Help) right = "HELP  \xE2\x86\x91\xE2\x86\x93 scroll   Enter or Space: close";
+    else if (mode_ == Mode::Normal && back > 0) right = "SCROLL -" + std::to_string(back) + "/" + std::to_string(history) + "  Alt \xE2\x86\x91\xE2\x86\x93   typing: live";
     else if (mode_ == Mode::Command && back > 0) right = "SCROLL -" + std::to_string(back) + "/" + std::to_string(history) + "  \xE2\x86\x91\xE2\x86\x93 PgUp PgDn Home End   Esc live";
     else if (mode_ == Mode::Command) right = "COMMAND  \xE2\x86\x90 \xE2\x86\x92 switch  \xE2\x86\x91 history  : command  1-9 go  Esc back";
     else if (!message_.empty() && now < message_until_) right = message_;

@@ -75,6 +75,7 @@ public:
 
     // The view into the history. 0 is the live screen. scroll_by moves it back (positive) or forward (negative) by lines and says
     // where it is now; scroll_reset goes back to live. New output while scrolled back keeps the lines on the screen where they were.
+    bool alt_screen();                  // a full-screen program (vim, micro, less) is on the alternate screen
     size_t scroll_by(long lines, size_t* history = nullptr);
     void scroll_reset();
     size_t scroll_back(size_t* history = nullptr);

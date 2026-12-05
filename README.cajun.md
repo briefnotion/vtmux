@@ -42,7 +42,15 @@ Wit' no command da first console runs your shell (`$SHELL`). Programs inside run
 
 ## Keys
 
-In normal mode ever' key goes to da program in da console, untouched (Ctrl-C and Ctrl-Z too). Da one key bein' watched is `Ctrl-B`.
+In normal mode ever' key goes to da program in da console, untouched (Ctrl-C and Ctrl-Z too). Da keys bein' watched are `Ctrl-B`, an'
+`Alt` wit' da arrows:
+
+- `Alt-Left`, `Alt-Right` hop to da previous or da next console right away.
+- `Alt-Up`, `Alt-Down` look back t'rough da console's history a line at a time, like da arrows do in command mode; typin' brings you back to da
+  live screen. A full-screen program (vim, micro, less) keeps dem two fo' itself.
+
+A program dat wants all four (micro uses `Alt-Left` and `Alt-Right` fo' da start and end of a line) gets 'em after `:set alt-arrows off`.
+Yo' terminal or desktop might grab 'em before vtmux ever sees 'em: Windows Terminal uses Alt and da arrows to move between its own split panes.
 
 | in command mode (after `Ctrl-B`) | does |
 |---|---|
@@ -121,6 +129,7 @@ submodule, vtpen (`git clone --recursive` brings it), which then is simply not u
 | `set transition slide\|dip\|dissolve\|crossfade` | how da switch looks: `slide` (da default) slides da screens along side by side, passin' da ones between; `dip` fades da old screen to dark and da new one up; `dissolve` changes cell by cell; `crossfade` mixes da colours like vtshow does. (`set fade` still works) |
 | `set transition-ms N` | how long one step takes, 0 to 5000 (default 1000; 0 switches at once). A slide over several consoles takes a little longer, up to twice as long |
 | `set void-color RRGGBB\|off` | da colour of da empty space while a console's openin' or closin' (default `101220`; `off` leaves it da terminal's own background) |
+| `set alt-arrows on\|off` | whether `Alt` wit' da arrows switches consoles and scrolls, or goes to da program (see Keys; default on) |
 | `set clipboard on\|off` | whether programs may set your clipboard (OSC 52, see Copy and paste; default on) |
 | `set fps on\|off` | show da measured frame rate on da bar (off by default). `--fps N` sets da most frames a second (default 60) |
 | `quit` | close ever'tin' and leave |

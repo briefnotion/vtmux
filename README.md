@@ -68,9 +68,14 @@ With no command the first console runs your shell (`$SHELL`; on Windows, PowerSh
 ## Keys
 
 In normal mode every key goes to the program in the console, untouched (Ctrl-C and Ctrl-Z too). The keys watched are `Ctrl-B`, and
-`Alt-Left` and `Alt-Right`, which switch to the previous or the next console straight away. A program that wants those two for itself
-(micro uses them for the start and end of a line) gets them after `:set alt-arrows off`. Your terminal or desktop may take them before
-vtmux sees them: Windows Terminal uses Alt and the arrows to move between its own split panes.
+`Alt` with the arrows:
+
+- `Alt-Left`, `Alt-Right` switch to the previous or the next console straight away.
+- `Alt-Up`, `Alt-Down` look back through the console's history a line at a time, as the arrows do in command mode; typing returns to the live
+  screen. A full-screen program (vim, micro, less) keeps these two for itself.
+
+A program that wants all four (micro uses `Alt-Left` and `Alt-Right` for the start and end of a line) gets them after `:set alt-arrows off`.
+Your terminal or desktop may take them before vtmux sees them: Windows Terminal uses Alt and the arrows to move between its own split panes.
 
 | in command mode (after `Ctrl-B`) | does |
 |---|---|
@@ -181,6 +186,7 @@ keeping the zoom from one picture to the next.
 | `set transition slide\|dip\|dissolve\|crossfade` | how the switch looks: `slide` (the default) slides the screens along side by side, passing the ones between; `dip` fades the old screen to dark and the new one up; `dissolve` changes cell by cell; `crossfade` mixes the colours as vtshow does. (`set fade` still works) |
 | `set transition-ms N` | how long one step takes, 0 to 5000 (default 1000; 0 switches at once). A slide over several consoles takes a little longer, up to twice as long |
 | `set void-color RRGGBB\|off` | the colour of the empty space while a console is opening or closing (default `101220`; `off` leaves it the terminal's own background) |
+| `set alt-arrows on\|off` | whether `Alt` with the arrows switches consoles and scrolls, or goes to the program (see Keys; default on) |
 | `set clipboard on\|off` | whether programs may set your clipboard (OSC 52, see Copy and paste; default on) |
 | `set fps on\|off` | show the measured frame rate on the bar (off by default). `--fps N` sets the most frames a second (default 60) |
 | `quit` | close everything and leave |
